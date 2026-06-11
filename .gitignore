@@ -30,6 +30,9 @@ env/
 .mcp.json
 CLAUDE.md
 
+# graphify build artifacts
+graphify-out/
+
 # IDE and OS
 .DS_Store
 .vscode/
