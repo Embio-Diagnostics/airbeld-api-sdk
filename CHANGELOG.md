@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Fixed
+
+- **User-Agent version:** requests sent `airbeld-api-sdk/0.1.1` regardless of the installed
+  version. `src/airbeld/version.py` is now the single version source: the package metadata
+  (via hatch), `airbeld.__version__` and the User-Agent all read it.
+
+### Added
+
+- GitHub Actions CI (ruff, mypy strict, pytest on Python 3.10-3.13, build + wheel smoke
+  import) and `just ci` to run the same checks locally.
+- Publish workflow: tags `v*rc*` / `v*.dev*` and manual runs publish to TestPyPI only; a final
+  `vX.Y.Z` tag publishes to PyPI only after manual approval of the `pypi` environment. Every tag
+  also attaches the wheel with its sha256 to a GitHub pre-release.
+- `tests/defects.yaml` and `scripts/check_defects.py` to track known defects.
+
+### Known issues
+
+- `S1`: the SDK waits out a 429 `Retry-After` with `time.sleep`, blocking the event loop
+  (pinned by a strict xfail test; fixed in the 1.0 work).
+
 ## [0.4.0] - 2025-10-14
 
 ### Breaking Changes

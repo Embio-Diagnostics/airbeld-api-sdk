@@ -270,45 +270,45 @@ async def test_get_all_readings_by_date():
             200,
             {
                 "devices": [
-                {
-                    "id": 5,
-                    "uid": "706bb7907bbd4c4752ff",
-                    "name": "AirBELD_0022",
-                    "displayName": "Living Room Sensor",
-                    "location": "Embio Diagnostics LTD",
-                    "sector": "HW department 2",
-                    "timezone": "Europe/Athens",
-                    "sensors": {
-                        "temperature": {
-                            "name": "temperature",
-                            "displayName": "Temperature",
-                            "unit": "°C",
-                            "values": [
-                                {"timestamp": "2025-10-14T12:00:00+03:00", "value": 23.5}
-                            ],
-                        }
+                    {
+                        "id": 5,
+                        "uid": "706bb7907bbd4c4752ff",
+                        "name": "AirBELD_0022",
+                        "displayName": "Living Room Sensor",
+                        "location": "Embio Diagnostics LTD",
+                        "sector": "HW department 2",
+                        "timezone": "Europe/Athens",
+                        "sensors": {
+                            "temperature": {
+                                "name": "temperature",
+                                "displayName": "Temperature",
+                                "unit": "°C",
+                                "values": [
+                                    {"timestamp": "2025-10-14T12:00:00+03:00", "value": 23.5}
+                                ],
+                            }
+                        },
                     },
-                },
-                {
-                    "id": 6,
-                    "uid": "another-device-uid",
-                    "name": "Device_002",
-                    "displayName": None,
-                    "location": None,
-                    "sector": None,
-                    "timezone": "UTC",
-                    "sensors": {
-                        "pm2p5": {
-                            "name": "pm2p5",
-                            "displayName": "PM 2.5",
-                            "unit": "µg/m³",
-                            "values": [
-                                {"timestamp": "2025-10-14T12:00:00+03:00", "value": 15.2}
-                            ],
-                        }
+                    {
+                        "id": 6,
+                        "uid": "another-device-uid",
+                        "name": "Device_002",
+                        "displayName": None,
+                        "location": None,
+                        "sector": None,
+                        "timezone": "UTC",
+                        "sensors": {
+                            "pm2p5": {
+                                "name": "pm2p5",
+                                "displayName": "PM 2.5",
+                                "unit": "µg/m³",
+                                "values": [
+                                    {"timestamp": "2025-10-14T12:00:00+03:00", "value": 15.2}
+                                ],
+                            }
+                        },
                     },
-                },
-            ]
+                ]
             },
         )
 
@@ -364,26 +364,26 @@ async def test_get_all_readings_without_dates():
             200,
             {
                 "devices": [
-                {
-                    "id": 5,
-                    "uid": "706bb7907bbd4c4752ff",
-                    "name": "AirBELD_0022",
-                    "displayName": "Living Room",
-                    "location": "Office",
-                    "sector": "Floor 1",
-                    "timezone": "Europe/Athens",
-                    "sensors": {
-                        "temperature": {
-                            "name": "temperature",
-                            "displayName": "Temperature",
-                            "unit": "°C",
-                            "values": [
-                                {"timestamp": "2025-10-14T14:30:00+03:00", "value": 24.0}
-                            ],
-                        }
-                    },
-                }
-            ]
+                    {
+                        "id": 5,
+                        "uid": "706bb7907bbd4c4752ff",
+                        "name": "AirBELD_0022",
+                        "displayName": "Living Room",
+                        "location": "Office",
+                        "sector": "Floor 1",
+                        "timezone": "Europe/Athens",
+                        "sensors": {
+                            "temperature": {
+                                "name": "temperature",
+                                "displayName": "Temperature",
+                                "unit": "°C",
+                                "values": [
+                                    {"timestamp": "2025-10-14T14:30:00+03:00", "value": 24.0}
+                                ],
+                            }
+                        },
+                    }
+                ]
             },
         )
 

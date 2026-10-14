@@ -1,0 +1,12 @@
+# Known defects of this repo and how each is pinned. Format and rules: scripts/check_defects.py
+# and the smart-home-v2 initiative index ("The defect manifest"). The task that fixes an id flips
+# its state to `fixed` (and removes the xfail marker) in the same diff.
+defects:
+  - id: S1
+    owner_task: 16
+    state: unfixed
+    test: tests/test_defects.py::test_s1_rate_limit_wait_does_not_block_the_event_loop
+  - id: S2
+    owner_task: 10
+    state: fixed
+    test: tests/test_defects.py::test_s2_user_agent_version_is_the_package_version

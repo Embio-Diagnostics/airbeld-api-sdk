@@ -71,9 +71,7 @@ async def main():
                 print(f"\n{display_name}:")
                 for sensor_name, metric in device.sensors.items():
                     if metric.values:
-                        values_only = [
-                            v.value for v in metric.values if v.value is not None
-                        ]
+                        values_only = [v.value for v in metric.values if v.value is not None]
                         if values_only:
                             avg = sum(values_only) / len(values_only)
                             print(

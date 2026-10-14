@@ -6,6 +6,9 @@ Thanks for your interest in contributing!
 All contributions must pass the quality gates and follow the coding rules below.
 
 ## Quality Gates (must pass locally)
+`just ci` runs all of the following plus the defect manifest, actionlint and a wheel smoke
+import, exactly as CI does.
+
 - `ruff check .`
 - `ruff format --check .`
 - `mypy src`

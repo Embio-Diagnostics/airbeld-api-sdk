@@ -16,12 +16,12 @@ dependencies = [
   "tenacity>=9.1.2",
 ]
 description = "Async Python SDK for the Airbeld backend"
+dynamic = ["version"]
 keywords = ["airbeld", "air-quality", "home-assistant"]
 license = {text = "MIT"}
 name = "airbeld-api-sdk"
 readme = "README.md"
 requires-python = ">=3.10"
-version = "0.4.0"
 
 [project.urls]
 Changelog = "https://github.com/Embio-Diagnostics/airbeld-api-sdk/blob/main/CHANGELOG.md"
@@ -46,9 +46,16 @@ packages = ["src/airbeld"]
 
 [dependency-groups]
 dev = [
+  "actionlint-py>=1.7.7",
   "pytest>=8.4.1",
   "pytest-asyncio>=1.1.0",
+  "pyyaml>=6.0.2",
 ]
+
+# The single version source: src/airbeld/version.py. The wheel metadata, the User-Agent and
+# `airbeld.__version__` all read it, so a release bumps exactly one line.
+[tool.hatch.version]
+path = "src/airbeld/version.py"
 
 [tool.hatch.build]
 exclude = [

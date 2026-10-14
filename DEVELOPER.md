@@ -11,7 +11,7 @@
 
 **Using uv (recommended):**
 ```bash
-uv sync
+uv sync --all-extras --all-groups
 ```
 
 **Using pip:**
@@ -24,6 +24,9 @@ pip install -e ".[dev]"
 ## Development Tools
 
 ### Quality Gates
+`just ci` runs everything CI runs (lint, format check, mypy strict, pytest, the defect
+manifest, actionlint, and a build + wheel smoke import). The individual checks:
+
 All changes must pass these checks before committing:
 
 ```bash
@@ -68,9 +71,16 @@ uv run pytest -v
 # Build distribution files
 uv build
 
-# Check the built package
-twine check dist/*
+# Import the built wheel (not the source tree) in a clean environment
+just smoke
 ```
+
+### Known Defects
+
+`tests/defects.yaml` lists the known defects (`S1`, `S2`) and how each is pinned.
+`uv run python scripts/check_defects.py --verify-unfixed` checks that every entry matches
+its test: an `unfixed` defect has a strict `xfail(raises=AssertionError)` test that still
+reproduces it; the change that fixes it flips the entry to `fixed` and removes the marker.
 
 ## API Contract
 
@@ -156,13 +166,35 @@ async def test_feature_name():
 
 ## Release Process
 
-1. Update version in `pyproject.toml`
-2. Update `CHANGELOG.md` with changes
-3. Commit: `chore: prepare release X.Y.Z`
-4. Create git tag: `git tag vX.Y.Z`
-5. Push: `git push && git push --tags`
-6. Build: `uv build`
-7. Publish to PyPI: `twine upload dist/*`
+Releases go out from a tag through `.github/workflows/publish.yml` (OIDC trusted publishing).
+Nobody uploads from a laptop; there is no `twine upload` step and no API token.
+
+1. Set the version in `src/airbeld/version.py` (`__version__`). It is the **only** version
+   source: hatch reads it for the package metadata, and the User-Agent and
+   `airbeld.__version__` use the same value. Do not add a version to `pyproject.toml`.
+2. Update `CHANGELOG.md`.
+3. Run `just ci` locally (see below).
+4. Commit, then tag `v` + the exact version and push the tag. The tag must equal
+   `v<__version__>` or the route job fails.
+
+Where a run may publish is decided by `scripts/route_tag.py` (unit-tested in
+`tests/test_publish_pipeline.py`):
+
+| Trigger | Destination |
+|---|---|
+| tag matching `v*rc*` or `v*.dev*` (e.g. `v1.0.0rc1`) | TestPyPI only |
+| manual `workflow_dispatch` (any ref) | TestPyPI only |
+| final tag `vX.Y.Z` | PyPI, only after manual approval of the `pypi` environment |
+| anything else | nothing: the run fails |
+
+Every tag push also runs the `candidate` job: it attaches the built wheel, sdist and a
+`SHA256SUMS` file to a GitHub **pre-release** named after the tag. The publish jobs upload
+those same built files (their sha256 is re-checked first); nothing is rebuilt.
+
+One-time repository setup (owner): create the GitHub environments `testpypi` and `pypi`
+(`pypi` with required reviewers, which is the manual approval), and register the trusted
+publishers on TestPyPI and PyPI for workflow `publish.yml` and those environment names.
+Without required reviewers on `pypi`, a final tag would publish unattended.
 
 ## Troubleshooting
 

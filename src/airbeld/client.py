@@ -226,9 +226,7 @@ class AirbeldClient:
         if period:
             params["period"] = period
 
-        response = await self._request(
-            "GET", "devices/all_readings_by_date/", params=params
-        )
+        response = await self._request("GET", "devices/all_readings_by_date/", params=params)
         response_data = response.json()
 
         # API response is wrapped in a "devices" key

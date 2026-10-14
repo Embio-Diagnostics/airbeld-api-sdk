@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [main, smart-home-v2]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install locked dependencies
+        run: uv sync --frozen --all-extras --all-groups
+      - name: Lint
+        run: uv run --frozen --all-extras --all-groups ruff check .
+      - name: Format check
+        run: uv run --frozen --all-extras --all-groups ruff format --check .
+      - name: Type check (mypy strict)
+        run: uv run --frozen --all-extras --all-groups mypy src
+      - name: Tests
+        run: uv run --frozen --all-extras --all-groups pytest -q
+      - name: Defect manifest
+        run: uv run --frozen --all-extras --all-groups python scripts/check_defects.py --verify-unfixed
+      - name: Lint workflows
+        run: uv run --frozen --all-extras --all-groups actionlint
+
+  build:
+    name: Build and smoke import
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - name: Build sdist and wheel
+        run: uv build --out-dir dist
+      - name: Install the wheel into a clean environment and import it
+        run: uv run --isolated --no-project --with dist/*.whl python scripts/smoke_import.py

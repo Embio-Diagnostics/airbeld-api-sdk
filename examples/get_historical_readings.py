@@ -41,9 +41,7 @@ async def main():
             # Use the first device
             device = devices[0]
             display_name = device.display_name or device.name
-            print(
-                f"\nFetching historical readings for: {display_name} (ID: {device.id})"
-            )
+            print(f"\nFetching historical readings for: {display_name} (ID: {device.id})")
 
             # Get readings for a specific date range with hourly aggregation
             # Date format: 'YYYY-MM-DD' or 'today'
@@ -72,15 +70,11 @@ async def main():
                         )
 
                     # Calculate some statistics
-                    values_only = [
-                        v.value for v in metric.values if v.value is not None
-                    ]
+                    values_only = [v.value for v in metric.values if v.value is not None]
                     if values_only:
                         avg = sum(values_only) / len(values_only)
                         print(f"  Average: {avg:.2f} {metric.unit}")
-                        print(
-                            f"  Min: {min(values_only):.2f}, Max: {max(values_only):.2f}"
-                        )
+                        print(f"  Min: {min(values_only):.2f}, Max: {max(values_only):.2f}")
                 else:
                     print("  No data available")
 

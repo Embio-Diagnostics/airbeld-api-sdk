@@ -1,0 +1,133 @@
+name: Publish
+
+# Where a run may publish is decided in one place, scripts/route_tag.py (unit-tested):
+#   workflow_dispatch          -> TestPyPI
+#   tag v*rc* or v*.dev*       -> TestPyPI only
+#   tag vX.Y.Z                 -> PyPI, only through the `pypi` environment's manual approval
+#   anything else              -> nothing (the route job fails)
+# There is no other path to PyPI. The `pypi` environment MUST have required reviewers and the
+# PyPI trusted publisher MUST be bound to it; GitHub creates an unprotected environment when a
+# job names one that does not exist yet.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+
+  route:
+    name: Route
+    runs-on: ubuntu-latest
+    outputs:
+      destination: ${{ steps.route.outputs.destination }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Decide the destination
+        id: route
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          destination=$(python3 scripts/route_tag.py \
+            --event "$EVENT_NAME" --ref-type "$REF_TYPE" --ref-name "$REF_NAME")
+          echo "destination=$destination" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build once
+    needs: [ci, route]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - name: Build sdist and wheel
+        run: uv build --out-dir dist
+      - name: Record sha256
+        run: (cd dist && sha256sum -- * > ../SHA256SUMS) && cat SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-files
+          path: |
+            dist/
+            SHA256SUMS
+          if-no-files-found: error
+
+  candidate:
+    name: Candidate pre-release
+    needs: [build, route]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-files
+          path: release
+      - name: Verify the files are the ones built
+        run: cd release/dist && sha256sum -c ../SHA256SUMS
+      - name: Attach wheel, sdist and sha256 to a GitHub pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" release/dist/* release/SHA256SUMS \
+            --verify-tag --prerelease --title "$TAG" \
+            --notes "Candidate build of $TAG. Verify with SHA256SUMS."
+
+  publish-testpypi:
+    name: Publish to TestPyPI
+    needs: [build, route]
+    if: needs.route.outputs.destination == 'testpypi'
+    runs-on: ubuntu-latest
+    environment: testpypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-files
+          path: release
+      - name: Verify the files are the ones built
+        run: cd release/dist && sha256sum -c ../SHA256SUMS
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+          packages-dir: release/dist/
+
+  publish-pypi:
+    name: Publish to PyPI (manual approval)
+    needs: [build, route, candidate]
+    if: needs.route.outputs.destination == 'pypi'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-files
+          path: release
+      - name: Verify the files are the ones built
+        run: cd release/dist && sha256sum -c ../SHA256SUMS
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: release/dist/

@@ -480,6 +480,12 @@ source .venv/bin/activate  # On Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
 ```
 
+### Running Everything CI Runs
+
+```bash
+just ci
+```
+
 ### Running Tests
 
 ```bash
