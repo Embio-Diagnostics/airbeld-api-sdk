@@ -1,222 +1,60 @@
-# API Contract (Source of Truth)
+# airbeld™ v2 contract
 
-## Base URL
-- Production: https://api.airbeld.com
-- API prefix: /api/v1
+The unmodified OpenAPI snapshot is `contracts/v2-current.yaml`. `contracts/pin.json`
+pins backend SHA `263974a730b331ca4943c48199b6fb07dcd17bbb`, SHA256
+`90c2f69ea14320274677cd690172ef5ad0a24edc02d4653038da7bcb1a08b1b1`, and tag
+**pending at merge (v0.13.0)**. No live backend fetch is part of generation or CI.
 
-## Authentication
-- The SDK receives a ready JWT and injects `Authorization: Bearer <token>`.
-- The SDK does **not** perform the token flow itself.
+`scripts/generate_models.py` selects the facade schemas plus their transitive
+references and runs locked `datamodel-code-generator==0.35.0` for Pydantic v2,
+snake_case fields with wire aliases, Python 3.10, strict nullable handling,
+Annotated field constraints and no timestamp. Generation converts OpenAPI 3.0
+nullable fields to JSON Schema unions and restores required nullable fields from
+each component's `required` list via an AST transformation (the generator
+otherwise supplies default None). Locked ruff with the repository config formats
+the result.
+Never edit `src/airbeld/_generated.py` by hand.
 
-### POST /api/v1/auth/token/ (Phase A convenience)
-
-**Purpose**: Exchange email/password for an access token for SDK users outside Home Assistant.
-
-**Request (JSON)**
-```json
-{
-  "email": "<string>",
-  "password": "<string>"
-}
+```bash
+uv run --frozen --offline --all-extras --all-groups python scripts/generate_models.py
+just contract-check
+# exact contract-check command:
+uv run --frozen --offline --all-extras --all-groups python scripts/generate_models.py --check
 ```
 
-**Response (200, JSON)**
-```json
-{
-  "accessToken": "<JWT string>",
-  "refreshToken": "<opaque|string>",
-  "expiresIn": 86400,
-  "tokenType": "Bearer"
-}
-```
+The check fails on either snapshot checksum drift or a byte difference between
+regenerated and committed models. Intentional updates require a new backend pin,
+the snapshot, regeneration and facade-boundary tests.
 
-**Errors**
-- 400: `{"error":"Invalid request","detail":"<why>"}`
-- 401: `{"error":"Invalid credentials"}`
-- 429: `{"error":"Rate limit exceeded"}` (+ optional Retry-After header)
-- 5xx: `{"error":"Server error"}`
+## Routes consumed
 
-**Notes**
-- Wire keys are camelCase. SDK models should map to pythonic snake_case via Pydantic aliases (accessToken → access_token, refreshToken → refresh_token, expiresIn → expires_in, tokenType → token_type)
-- Base URL is configurable; examples may use staging: `https://airbeld-stag-api-events.azurewebsites.net/`
-- This endpoint is **not** used by Home Assistant integration (HA handles OAuth2); it's a separate convenience for CLI/apps
+All routes append to an origin's `/api/v2/`; every call uses a bearer token.
 
-## Error Mapping (HTTP -> SDK Exceptions)
-- 401/403 → AuthError
-- 429 → RateLimitError
-- other 4xx/5xx → ApiError
-- network errors → NetworkError
+| Facade | Method / relative path |
+|---|---|
+| list_devices | GET `devices/` (flat array, no pagination/ETag) |
+| device | GET `devices/{uid}/` (freshness on detail, not a readings request) |
+| latest_readings | POST `readings/batch/`, `{deviceUids: [...], period: "latest"}`, cap 50 |
+| scores | POST `scores/batch/`, `{uids: [...]}`, cap 50 unique |
+| device_status | GET `devices/status/` (whole estate) |
+| preferences | GET `user-preferences/` (one object) |
+| resolve_legacy_device_ids | POST `integrations/legacy-device-ids/resolve` (NO trailing slash), `{ids: [...]}`, cap 200 |
+| link_google | POST `integrations/google/link/`, empty object |
+| alexa_grant | POST `integrations/alexa/grant/`, `{grantCode, region}` |
+| unlink | POST `integrations/google/unlink/`, empty object, 204 |
 
-## Device Model (DeviceListSerializer)
+Design B defines no Alexa lifecycle ingress. `unlink()` is Google-only because
+that is the only user unlink operation in the pinned schema. Do not invent an
+Alexa route or silently deduplicate successful grants.
 
-### Fields
-- `uid`: str (opaque string identifier, non-empty, max 255 chars)
-- `id`: int (internal id)
-- `name`: str
-- `display_name`: Optional[str]
-- `description`: str (may be empty)
-- `type`: Optional[str] (DeviceType.type_name or null)
-- `is_locked`: bool
-- `status`: Literal["online", "offline"]
-- `sector`: Optional[str] (StringRelatedField)
-- `sector_id`: Optional[int]
-- `location`: Optional[str] (derived from sector.location.name)
-- `location_id`: Optional[int]
-- `timezone`: str (IANA timezone, derived from sector.location.timezone or "UTC")
+Readings return window metadata and per-device results; the facade returns the
+latest per-device entries. Scores return `asOf` and per-device results; entries
+retain measured timestamps and freshness. Partial `forbidden` entries remain
+visible. Missing IAQ stays null; comfort has no band. No client recomputation of
+the server's IAQ band occurs.
 
-## Telemetry Model
-
-### Structure
-- `TelemetryValue`: timestamp (ISO 8601), value (Optional[float])
-- `TelemetryMetric`: name, display_name, unit, description (Optional), values (List[TelemetryValue])
-- `TelemetryBundle`: sensors (Dict[str, TelemetryMetric])
-  - Note: The API response does NOT include a device identifier; the device is known from the request context
-
-### Units
-- Temperature: °C
-- Humidity: %
-- PM (pm1, pm2p5, pm4, pm10): µg/m³
-- CO2: ppm
-- VOC/NOx indices: - (dimensionless)
-
-### Value Ranges (guidance)
-- Humidity: 0–100%
-- Temperature: −40 to +85°C
-- PM/CO2: ≥ 0
-- VOC/NOx: non-negative
-
-### Example Response (camelCase wire format)
-```json
-{
-  "sensors": {
-    "temperature": {
-      "name": "temperature",
-      "displayName": "Temperature",
-      "unit": "°C",
-      "description": "Temperature level are essential for our comfort during the day.",
-      "values": [
-        { "timestamp": "2025-08-21T12:36:17+03:00", "value": 23.8 }
-      ]
-    },
-    "pm2p5": {
-      "name": "pm2p5",
-      "displayName": "PM 2.5",
-      "unit": "µg/m³",
-      "description": "The concentration of particulate matter...",
-      "values": [
-        { "timestamp": "2025-08-21T12:36:17+03:00", "value": 183.0 }
-      ]
-    }
-  }
-}
-```
-
-**Note**: SDK automatically maps `displayName` (camelCase) to `display_name` (snake_case) in Python.
-
-## Phase A: REST Endpoints
-
-### GET /api/v1/devices/ (Phase A — Non-paginated)
-
-**Response**
-- JSON array of device items (no count/next/previous wrapper)
-- Field names (wire schema) are camelCase as per backend:
-
-```json
-[
-  {
-    "uid": "706bb7907bbd4c4752ff",
-    "id": 5,
-    "name": "AirBELD_0022",
-    "displayName": "AirBELD_0022", 
-    "description": "",
-    "type": "EOS",
-    "isLocked": false,
-    "status": "online",
-    "sector": "HW department 2",
-    "sectorId": 1118,
-    "location": "Embio Diagnostics LTD",
-    "locationId": 297,
-    "timezone": "Europe/Athens"
-  }
-]
-```
-
-**Phase A Constraints**
-- **No server-side pagination**; no guaranteed ordering
-- **No server-side filters**; clients may filter locally (query params can be added later without breaking changes)
-
-**Errors**
-- 401/403: `{"error":"Unauthorized"}` / `{"error":"Forbidden"}`
-- 5xx: `{"error":"Server error"}`
-- 400 on invalid query (if filters introduced later): `{"error":"Invalid parameters","detail":"<why>"}`
-
-**SDK Model Notes**
-- Use `DeviceSummary` model to match this list shape exactly
-- Keep existing `Device` model for potential detailed endpoints in future
-- Use Pydantic aliases to map camelCase wire keys to snake_case attributes (displayName → display_name, isLocked → is_locked, sectorId → sector_id, locationId → location_id)
-
-### GET /api/v1/devices/{id}/readings_by_date/
-
-**Optional query params**
-- `start-date`: Start date for data fetching. Use 'today' or format 'YYYY-MM-DD'. If omitted, returns latest available data.
-- `end-date`: End date for data fetching. Use 'today' or format 'YYYY-MM-DD'. If omitted, returns latest available data.
-- `sensor`: Filter by specific sensor name (e.g., `temperature`, `pm2p5`). Leave blank for all sensors.
-- `period`: Data aggregation period. Values: `day` or `hour`.
-
-**Response structure (SensorReadingsSerializer-aligned, camelCase wire format)**
-```json
-{
-  "sensors": {
-    "temperature": {
-      "name": "temperature",
-      "displayName": "Temperature",
-      "unit": "°C",
-      "description": "Temperature level are essential...",
-      "values": [
-        {"timestamp": "2025-08-21T12:36:17+03:00", "value": 23.8}
-      ]
-    },
-    "pm2p5": {
-      "name": "pm2p5",
-      "displayName": "PM 2.5",
-      "unit": "µg/m³",
-      "description": "The concentration of particulate matter...",
-      "values": [
-        {"timestamp": "2025-08-21T12:36:17+03:00", "value": 183.0}
-      ]
-    }
-  }
-}
-```
-
-**Note**: SDK automatically maps `displayName` (camelCase) to `display_name` (snake_case) in Python.
-
-**Units**
-- temperature: "°C"
-- humidity: "%"  
-- pm1, pm2p5, pm4, pm10: "µg/m³"
-- co2: "ppm"
-- voc, nox: "-" (dimensionless indices)
-
-**Errors**
-- 400: invalid parameters → `{"error":"Invalid parameters","detail":"<why>"}`
-- 404: device not found → `{"error":"Device not found"}`
-- 413: date range too large → `{"error":"Range too large","detail":"Reduce window or provide aggregate"}`
-- 429: rate limited (includes `Retry-After: <seconds>`) → `{"error":"Rate limit exceeded"}`
-- 5xx: `{"error":"Server error"}`
-
-**Notes**
-- `values` sorted by timestamp ascending (oldest → newest)
-- If requested metric has no data, include with `"values": []`
-- Latest reading: pick entry with max `timestamp` from `values`
-- Response does NOT include device ID or UID; the device is known from the request path parameter
-
-## Endpoints (Phase B: Streaming; placeholder)
-- SSE or WebSocket endpoint TBD.
-- Reconnect/backoff requirements TBD.
-
-## Rate Limits
-- Document limits, headers (if any), and retry-after semantics here.
-
-## Notes
-- Never log tokens. Redact credentials in diagnostics.
+The archive's `LegacyDeviceId` fields are readOnly, not required, so generation
+correctly produces optional `id` and `uid`. `ResolvedDeviceId` is a response-only
+subclass requiring a positive integer and nonempty uid. Both facade resolvers
+validate against it; malformed pairs raise `ContractError`, never a nullable
+identity handed to a consumer.

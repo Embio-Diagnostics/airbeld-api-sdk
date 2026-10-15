@@ -38,6 +38,8 @@ jobs:
         run: uv run --frozen --all-extras --all-groups mypy src
       - name: Tests
         run: uv run --frozen --all-extras --all-groups pytest -q
+      - name: Pinned contract and generated models
+        run: uv run --frozen --offline --all-extras --all-groups python scripts/generate_models.py --check
       - name: Defect manifest
         run: uv run --frozen --all-extras --all-groups python scripts/check_defects.py --verify-unfixed
       - name: Lint workflows

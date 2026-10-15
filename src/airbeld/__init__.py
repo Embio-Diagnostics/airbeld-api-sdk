@@ -1,17 +1,19 @@
-"""Airbeld API SDK - Async Python client for air quality devices."""
+"""The airbeld™ v2 SDK: bearer-token synchronous and asynchronous facades."""
 
-from .auth import async_login
-from .client import AirbeldClient
-from .exceptions import AirbeldError, ApiError, AuthError, NetworkError, RateLimitError
-from .models import (
-    Device,
-    DeviceReadings,
-    DeviceSummary,
-    Readings,
-    TelemetryMetric,
-    TelemetryValue,
-    TokenSet,
+from .client import AirbeldClient, SyncAirbeldClient
+from .exceptions import (
+    AirbeldError,
+    ApiError,
+    AuthError,
+    ContractError,
+    DeadlineError,
+    NetworkError,
+    NotFoundError,
+    PaymentError,
+    RateLimitError,
+    UpstreamError,
 )
+from .models import ResolvedDeviceId
 from .version import __version__
 
 __all__ = [
@@ -19,15 +21,14 @@ __all__ = [
     "AirbeldError",
     "ApiError",
     "AuthError",
-    "Device",
-    "DeviceReadings",
-    "DeviceSummary",
+    "ContractError",
+    "DeadlineError",
     "NetworkError",
+    "NotFoundError",
+    "PaymentError",
     "RateLimitError",
-    "Readings",
-    "TelemetryMetric",
-    "TelemetryValue",
-    "TokenSet",
+    "ResolvedDeviceId",
+    "SyncAirbeldClient",
+    "UpstreamError",
     "__version__",
-    "async_login",
 ]

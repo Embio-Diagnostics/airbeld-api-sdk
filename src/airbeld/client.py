@@ -1,234 +1,454 @@
-"""Async HTTP client for the Airbeld API."""
+"""Bearer-token v2 facade, with bounded operations and injectable HTTP clients."""
 
+import asyncio
+import math
 import time
-from typing import Any
-from urllib.parse import urljoin
+from collections.abc import Sequence
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+from typing import Any, Literal, TypeVar
+from urllib.parse import quote
 
 import httpx
-from tenacity import (
-    retry,
-    retry_if_exception_type,
-    stop_after_attempt,
-    wait_exponential,
-)
+from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from .exceptions import ApiError, AuthError, NetworkError, RateLimitError
-from .models import DeviceReadings, DeviceSummary, Readings
+from ._generated import (
+    AlexaGrantInputRequest,
+    BatchReadingsEntryV2,
+    BatchReadingsResponseV2,
+    BatchScoresEntryV2,
+    BatchScoresResponseV2,
+    DeviceStatusEntry,
+    DeviceV2Detail,
+    DeviceV2List,
+    IntegrationLink,
+    LegacyDeviceIdsResolveRequest,
+    ReadingsBatchRequestRequest,
+    ScoresBatchRequestRequest,
+    UserPreferences,
+)
+from .exceptions import (
+    ApiError,
+    AuthError,
+    ContractError,
+    DeadlineError,
+    NetworkError,
+    NotFoundError,
+    PaymentError,
+    RateLimitError,
+    UpstreamError,
+)
+from .models import ResolvedDeviceId
 from .version import get_user_agent
 
+Model = TypeVar("Model", bound=BaseModel)
+Item = TypeVar("Item", str, int)
 
-class AirbeldClient:
-    """Async HTTP client for the Airbeld API."""
+
+def _parse(model: type[Model], data: Any) -> Model:
+    try:
+        return model.model_validate(data)
+    except ValidationError:
+        # Suppress ValidationError's traceback context, which includes input values.
+        raise ContractError(f"Invalid {model.__name__} response") from None
+
+
+def _parse_list(model: type[Model], data: Any) -> list[Model]:
+    if not isinstance(data, list):
+        raise ContractError(f"Expected an array of {model.__name__}")
+    return [_parse(model, item) for item in data]
+
+
+def _chunks(items: Sequence[Item], cap: int) -> list[list[Item]]:
+    unique = list(dict.fromkeys(items))
+    return [unique[index : index + cap] for index in range(0, len(unique), cap)]
+
+
+def _retry_after(value: str | None) -> float | None:
+    if value is None:
+        return None
+    try:
+        seconds = float(value)
+    except ValueError:
+        try:
+            seconds = (parsedate_to_datetime(value) - datetime.now(timezone.utc)).total_seconds()
+        except (ValueError, TypeError, OverflowError):
+            return None
+    return max(0.0, seconds) if math.isfinite(seconds) else None
+
+
+def _handle_errors(response: httpx.Response) -> None:
+    if response.is_success:
+        return
+    status = response.status_code
+    # Do not put server-provided bodies (which may contain credentials) in messages.
+    message = f"HTTP {status}"
+    if status in (401, 403):
+        raise AuthError(message)
+    if status == 429:
+        raise RateLimitError(message, retry_after=_retry_after(response.headers.get("Retry-After")))
+    error_type = (
+        NotFoundError
+        if status == 404
+        else PaymentError
+        if status == 402
+        else UpstreamError
+        if status >= 500
+        else ApiError
+    )
+    raise error_type(message, status, response.text)
+
+
+class _Settings:
+    def __init__(
+        self,
+        token: str,
+        base_url: str,
+        timeout: float | httpx.Timeout,
+        deadline: float,
+        concurrency: int,
+        max_attempts: int,
+    ) -> None:
+        if deadline <= 0 or not math.isfinite(deadline):
+            raise ValueError("deadline must be finite and positive")
+        if concurrency < 1 or max_attempts < 1:
+            raise ValueError("concurrency and max_attempts must be positive")
+        self.base_url = base_url.rstrip("/") + "/api/v2/"
+        self.timeout = httpx.Timeout(timeout)
+        self.deadline = deadline
+        self.concurrency = concurrency
+        self.max_attempts = max_attempts
+        self.headers = {"Authorization": f"Bearer {token}", "User-Agent": get_user_agent()}
+
+    def set_token(self, new_token: str) -> None:
+        """Replace the bearer token; token acquisition belongs to the caller."""
+        self.headers["Authorization"] = f"Bearer {new_token}"
+
+    def _remaining(self, expires: float) -> float:
+        remaining = expires - time.monotonic()
+        if remaining <= 0:
+            raise DeadlineError("Operation deadline exceeded")
+        return remaining
+
+    def _timeout(self, remaining: float) -> httpx.Timeout:
+        return httpx.Timeout(
+            **{
+                name: min(value, remaining) if value is not None else remaining
+                for name, value in self.timeout.as_dict().items()
+            }
+        )
+
+    def _delay(self, exc: NetworkError | RateLimitError, attempt: int) -> float:
+        if isinstance(exc, RateLimitError) and exc.retry_after is not None:
+            return exc.retry_after
+        return min(0.1 * 2.0**attempt, 1.0)
+
+
+class AirbeldClient(_Settings):
+    """Async facade. Injected clients remain owned by the caller."""
 
     def __init__(
         self,
         token: str,
         base_url: str = "https://api.airbeld.com",
-        timeout: float = 10.0,
+        timeout: float | httpx.Timeout = 10.0,
+        *,
+        client: httpx.AsyncClient | None = None,
+        deadline: float = 10.0,
+        concurrency: int = 4,
+        max_attempts: int = 3,
     ) -> None:
-        """Initialize the Airbeld API client.
-
-        Args:
-            token: JWT access token for authentication
-            base_url: Base URL for the API (default: https://api.airbeld.com)
-            timeout: Request timeout in seconds (default: 10.0)
-        """
-        self.base_url = base_url.rstrip("/")
-        self.api_prefix = "/api/v1"
-        self._client = httpx.AsyncClient(
-            timeout=timeout,
-            headers={
-                "Authorization": f"Bearer {token}",
-                "User-Agent": get_user_agent(),
-            },
-        )
+        super().__init__(token, base_url, timeout, deadline, concurrency, max_attempts)
+        self._owns_client = client is None
+        self._client = client if client is not None else httpx.AsyncClient(headers=self.headers)
 
     async def __aenter__(self) -> "AirbeldClient":
-        """Async context manager entry."""
         return self
 
-    async def __aexit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
-        """Async context manager exit."""
-        del exc_type, exc_val, exc_tb  # Unused parameters
+    async def __aexit__(self, *args: Any) -> None:
         await self.aclose()
 
     async def aclose(self) -> None:
-        """Close the underlying HTTP client."""
-        await self._client.aclose()
+        if self._owns_client:
+            await self._client.aclose()
 
-    def set_token(self, new_token: str) -> None:
-        """Update the authorization token at runtime.
-
-        Args:
-            new_token: New JWT access token for authentication
-        """
-        self._client.headers["Authorization"] = f"Bearer {new_token}"
-
-    def _build_url(self, path: str) -> str:
-        """Build full URL from API path."""
-        return urljoin(f"{self.base_url}{self.api_prefix}/", path.lstrip("/"))
-
-    @retry(
-        stop=stop_after_attempt(3),
-        wait=wait_exponential(multiplier=1, min=1, max=10),
-        retry=retry_if_exception_type((NetworkError, RateLimitError)),
-        reraise=True,
-    )
     async def _request(
         self,
         method: str,
         path: str,
+        *,
+        expires: float | None = None,
+        retry_safe: bool = True,
         **kwargs: Any,
     ) -> httpx.Response:
-        """Make HTTP request with retries and error handling."""
-        url = self._build_url(path)
+        end = expires if expires is not None else time.monotonic() + self.deadline
+        for attempt in range(self.max_attempts):
+            try:
+                remaining = self._remaining(end)
+                response = await asyncio.wait_for(
+                    self._client.request(
+                        method,
+                        self.base_url + path,
+                        headers=self.headers,
+                        timeout=self._timeout(remaining),
+                        **kwargs,
+                    ),
+                    timeout=remaining,
+                )
+                _handle_errors(response)
+                return response
+            except asyncio.TimeoutError as exc:
+                raise DeadlineError("Operation deadline exceeded") from exc
+            except httpx.TransportError as exc:
+                error: NetworkError | RateLimitError = NetworkError("HTTP transport failure")
+                error.__cause__ = exc
+            except RateLimitError as exc:
+                error = exc
+            if not retry_safe or attempt + 1 == self.max_attempts:
+                raise error
+            delay = self._delay(error, attempt)
+            if delay >= self._remaining(end):
+                raise error
+            await asyncio.sleep(delay)
+        raise AssertionError("unreachable")
 
-        try:
-            response = await self._client.request(method, url, **kwargs)
-            self._handle_http_errors(response)
-            return response
-        except httpx.NetworkError as e:
-            raise NetworkError(f"Network error: {e}") from e
-        except httpx.TimeoutException as e:
-            raise NetworkError(f"Request timeout: {e}") from e
-        except RateLimitError as e:
-            # Handle Retry-After header for rate limiting
-            if e.retry_after:
-                time.sleep(e.retry_after)
-            raise
+    async def list_devices(self) -> list[DeviceV2List]:
+        return _parse_list(DeviceV2List, (await self._request("GET", "devices/")).json())
 
-    def _handle_http_errors(self, response: httpx.Response) -> None:
-        """Handle HTTP error responses."""
-        if response.is_success:
-            return
-
-        status_code = response.status_code
-
-        try:
-            error_data = response.json()
-            error_message = error_data.get("error", f"HTTP {status_code}")
-        except Exception:
-            error_message = f"HTTP {status_code}"
-
-        if status_code in (401, 403):
-            raise AuthError(error_message)
-        elif status_code == 429:
-            retry_after = response.headers.get("Retry-After")
-            retry_seconds = int(retry_after) if retry_after else None
-            raise RateLimitError(error_message, retry_after=retry_seconds)
-        else:
-            raise ApiError(
-                error_message,
-                status_code=status_code,
-                response_body=response.text,
-            )
-
-    async def async_get_devices(self) -> list[DeviceSummary]:
-        """Get list of all devices.
-
-        Returns:
-            List of device summary objects
-
-        Raises:
-            AuthError: Authentication failed (401/403)
-            ApiError: Other API errors (4xx/5xx)
-            NetworkError: Network connectivity issues
-        """
-        response = await self._request("GET", "devices/")
-        devices_data = response.json()
-        return [DeviceSummary(**device) for device in devices_data]
-
-    async def async_get_readings_by_date(
-        self,
-        device_id: int,
-        start_date: str | None = None,
-        end_date: str | None = None,
-        sensor: str | None = None,
-        period: str | None = None,
-    ) -> Readings:
-        """Get telemetry readings for a device within a date range.
-
-        Args:
-            device_id: Device ID (int)
-            start_date: Optional start date. Use 'today' or format 'YYYY-MM-DD'. If omitted, returns latest data.
-            end_date: Optional end date. Use 'today' or format 'YYYY-MM-DD'. If omitted, returns latest data.
-            sensor: Optional sensor name to filter (e.g., "temperature", "pm2p5"). Leave blank for all sensors.
-            period: Optional data aggregation period. Values: "day" or "hour".
-
-        Returns:
-            Readings object containing sensor readings
-
-        Raises:
-            AuthError: Authentication failed (401/403)
-            ApiError: API errors including 404 (device not found), 413 (range too large)
-            RateLimitError: Rate limit exceeded (429)
-            NetworkError: Network connectivity issues
-        """
-        # Build query parameters
-        params: dict[str, str] = {}
-
-        if start_date is not None:
-            params["start-date"] = start_date
-
-        if end_date is not None:
-            params["end-date"] = end_date
-
-        if sensor:
-            params["sensor"] = sensor
-
-        if period:
-            params["period"] = period
-
-        response = await self._request(
-            "GET", f"devices/{device_id}/readings_by_date/", params=params
+    async def device(self, uid: str) -> DeviceV2Detail:
+        uid = TypeAdapter(str).validate_python(uid, strict=True)
+        return _parse(
+            DeviceV2Detail, (await self._request("GET", f"devices/{quote(uid, safe='')}/")).json()
         )
-        readings_data = response.json()
 
-        # API response contains only sensors data, which matches Readings
-        return Readings(**readings_data)
-
-    async def async_get_all_readings_by_date(
+    async def _batch(
         self,
-        start_date: str | None = None,
-        end_date: str | None = None,
-        sensor: str | None = None,
-        period: str | None = None,
-    ) -> list[DeviceReadings]:
-        """Get telemetry readings for all devices within a date range.
+        chunks: list[dict[str, Any]],
+        path: str,
+        response_model: type[Model],
+    ) -> list[Model]:
+        # A fixed worker set bounds both in-flight requests and scheduled tasks.
+        end = time.monotonic() + self.deadline
+        results: list[Model | None] = [None] * len(chunks)
+        pending = iter(enumerate(chunks))
 
-        Args:
-            start_date: Optional start date. Use 'today' or format 'YYYY-MM-DD'. If omitted, returns latest data.
-            end_date: Optional end date. Use 'today' or format 'YYYY-MM-DD'. If omitted, returns latest data.
-            sensor: Optional sensor name to filter (e.g., "temperature", "pm2p5"). Leave blank for all sensors.
-            period: Optional data aggregation period. Values: "day" or "hour".
+        async def worker() -> None:
+            for index, payload in pending:
+                response = await self._request("POST", path, expires=end, json=payload)
+                results[index] = _parse(response_model, response.json())
 
-        Returns:
-            List of DeviceReadings objects, each containing device metadata and sensor readings
+        tasks = [asyncio.create_task(worker()) for _ in range(min(self.concurrency, len(chunks)))]
+        try:
+            await asyncio.wait_for(asyncio.gather(*tasks), timeout=self._remaining(end))
+        except asyncio.TimeoutError as exc:
+            raise DeadlineError("Operation deadline exceeded") from exc
+        finally:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+        return [result for result in results if result is not None]
 
-        Raises:
-            AuthError: Authentication failed (401/403)
-            ApiError: API errors including 413 (range too large)
-            RateLimitError: Rate limit exceeded (429)
-            NetworkError: Network connectivity issues
-        """
-        # Build query parameters
-        params: dict[str, str] = {}
+    async def latest_readings(self, uids: Sequence[str]) -> list[BatchReadingsEntryV2]:
+        payloads = [
+            ReadingsBatchRequestRequest.model_validate(
+                {"deviceUids": chunk, "period": "latest"}
+            ).model_dump(
+                by_alias=True,
+                exclude_none=True,
+            )
+            for chunk in _chunks(uids, 50)
+        ]
+        responses = await self._batch(payloads, "readings/batch/", BatchReadingsResponseV2)
+        return [entry for response in responses for entry in response.results]
 
-        if start_date is not None:
-            params["start-date"] = start_date
+    async def scores(self, uids: Sequence[str]) -> list[BatchScoresEntryV2]:
+        payloads = [
+            ScoresBatchRequestRequest.model_validate({"uids": chunk}).model_dump(
+                by_alias=True, exclude_none=True
+            )
+            for chunk in _chunks(uids, 50)
+        ]
+        responses = await self._batch(payloads, "scores/batch/", BatchScoresResponseV2)
+        return [entry for response in responses for entry in response.results]
 
-        if end_date is not None:
-            params["end-date"] = end_date
+    async def device_status(self) -> list[DeviceStatusEntry]:
+        return _parse_list(
+            DeviceStatusEntry, (await self._request("GET", "devices/status/")).json()
+        )
 
-        if sensor:
-            params["sensor"] = sensor
+    async def preferences(self) -> UserPreferences:
+        return _parse(UserPreferences, (await self._request("GET", "user-preferences/")).json())
 
-        if period:
-            params["period"] = period
+    async def resolve_legacy_device_ids(self, ids: Sequence[int]) -> list[ResolvedDeviceId]:
+        end = time.monotonic() + self.deadline
+        resolved: dict[int, ResolvedDeviceId] = {}
+        for chunk in _chunks(ids, 200):
+            payload = LegacyDeviceIdsResolveRequest.model_validate({"ids": chunk}).model_dump()
+            response = await self._request(
+                "POST", "integrations/legacy-device-ids/resolve", expires=end, json=payload
+            )
+            for pair in _parse_list(ResolvedDeviceId, response.json()):
+                resolved[pair.id] = pair
+        return sorted(resolved.values(), key=lambda pair: pair.id)
 
-        response = await self._request("GET", "devices/all_readings_by_date/", params=params)
-        response_data = response.json()
+    async def link_google(self) -> IntegrationLink:
+        return _parse(
+            IntegrationLink,
+            (await self._request("POST", "integrations/google/link/", json={})).json(),
+        )
 
-        # API response is wrapped in a "devices" key
-        devices_list = response_data.get("devices", [])
-        return [DeviceReadings(**device) for device in devices_list]
+    async def alexa_grant(
+        self, grant_code: str, region: Literal["NA", "EU", "FE"]
+    ) -> IntegrationLink:
+        payload = AlexaGrantInputRequest.model_validate(
+            {"grantCode": grant_code, "region": region}
+        ).model_dump(by_alias=True)
+        # An indeterminate grant exchange must not be retried by the SDK.
+        return _parse(
+            IntegrationLink,
+            (
+                await self._request(
+                    "POST", "integrations/alexa/grant/", retry_safe=False, json=payload
+                )
+            ).json(),
+        )
+
+    async def unlink(self) -> None:
+        """Disconnect the caller's Google link; v2 has no user Alexa unlink route."""
+        await self._request("POST", "integrations/google/unlink/", json={})
+
+
+class SyncAirbeldClient(_Settings):
+    """Sync facade. Batches are sequential (one in-flight call) under one budget.
+
+    httpx phase timeouts and the monotonic deadline cap requests and retry waits;
+    unlike the async facade, sync transports cannot be forcibly cancelled.
+    """
+
+    def __init__(
+        self,
+        token: str,
+        base_url: str = "https://api.airbeld.com",
+        timeout: float | httpx.Timeout = 10.0,
+        *,
+        client: httpx.Client | None = None,
+        deadline: float = 10.0,
+        max_attempts: int = 3,
+    ) -> None:
+        super().__init__(token, base_url, timeout, deadline, 1, max_attempts)
+        self._owns_client = client is None
+        self._client = client if client is not None else httpx.Client(headers=self.headers)
+
+    def __enter__(self) -> "SyncAirbeldClient":
+        return self
+
+    def __exit__(self, *args: Any) -> None:
+        self.close()
+
+    def close(self) -> None:
+        if self._owns_client:
+            self._client.close()
+
+    def _request(
+        self,
+        method: str,
+        path: str,
+        *,
+        expires: float | None = None,
+        retry_safe: bool = True,
+        **kwargs: Any,
+    ) -> httpx.Response:
+        end = expires if expires is not None else time.monotonic() + self.deadline
+        for attempt in range(self.max_attempts):
+            try:
+                response = self._client.request(
+                    method,
+                    self.base_url + path,
+                    headers=self.headers,
+                    timeout=self._timeout(self._remaining(end)),
+                    **kwargs,
+                )
+                self._remaining(end)
+                _handle_errors(response)
+                return response
+            except httpx.TransportError as exc:
+                error: NetworkError | RateLimitError = NetworkError("HTTP transport failure")
+                error.__cause__ = exc
+            except RateLimitError as exc:
+                error = exc
+            if not retry_safe or attempt + 1 == self.max_attempts:
+                raise error
+            delay = self._delay(error, attempt)
+            if delay >= self._remaining(end):
+                raise error
+            time.sleep(delay)
+        raise AssertionError("unreachable")
+
+    def list_devices(self) -> list[DeviceV2List]:
+        return _parse_list(DeviceV2List, self._request("GET", "devices/").json())
+
+    def device(self, uid: str) -> DeviceV2Detail:
+        uid = TypeAdapter(str).validate_python(uid, strict=True)
+        return _parse(
+            DeviceV2Detail, self._request("GET", f"devices/{quote(uid, safe='')}/").json()
+        )
+
+    def latest_readings(self, uids: Sequence[str]) -> list[BatchReadingsEntryV2]:
+        end = time.monotonic() + self.deadline
+        results: list[BatchReadingsEntryV2] = []
+        for chunk in _chunks(uids, 50):
+            payload = ReadingsBatchRequestRequest.model_validate(
+                {"deviceUids": chunk, "period": "latest"}
+            ).model_dump(by_alias=True, exclude_none=True)
+            response = self._request("POST", "readings/batch/", expires=end, json=payload)
+            results.extend(_parse(BatchReadingsResponseV2, response.json()).results)
+        return results
+
+    def scores(self, uids: Sequence[str]) -> list[BatchScoresEntryV2]:
+        end = time.monotonic() + self.deadline
+        results: list[BatchScoresEntryV2] = []
+        for chunk in _chunks(uids, 50):
+            payload = ScoresBatchRequestRequest.model_validate({"uids": chunk}).model_dump(
+                by_alias=True, exclude_none=True
+            )
+            response = self._request("POST", "scores/batch/", expires=end, json=payload)
+            results.extend(_parse(BatchScoresResponseV2, response.json()).results)
+        return results
+
+    def device_status(self) -> list[DeviceStatusEntry]:
+        return _parse_list(DeviceStatusEntry, self._request("GET", "devices/status/").json())
+
+    def preferences(self) -> UserPreferences:
+        return _parse(UserPreferences, self._request("GET", "user-preferences/").json())
+
+    def resolve_legacy_device_ids(self, ids: Sequence[int]) -> list[ResolvedDeviceId]:
+        end = time.monotonic() + self.deadline
+        resolved: dict[int, ResolvedDeviceId] = {}
+        for chunk in _chunks(ids, 200):
+            payload = LegacyDeviceIdsResolveRequest.model_validate({"ids": chunk}).model_dump()
+            response = self._request(
+                "POST", "integrations/legacy-device-ids/resolve", expires=end, json=payload
+            )
+            for pair in _parse_list(ResolvedDeviceId, response.json()):
+                resolved[pair.id] = pair
+        return sorted(resolved.values(), key=lambda pair: pair.id)
+
+    def link_google(self) -> IntegrationLink:
+        return _parse(
+            IntegrationLink, self._request("POST", "integrations/google/link/", json={}).json()
+        )
+
+    def alexa_grant(self, grant_code: str, region: Literal["NA", "EU", "FE"]) -> IntegrationLink:
+        payload = AlexaGrantInputRequest.model_validate(
+            {"grantCode": grant_code, "region": region}
+        ).model_dump(by_alias=True)
+        return _parse(
+            IntegrationLink,
+            self._request(
+                "POST", "integrations/alexa/grant/", retry_safe=False, json=payload
+            ).json(),
+        )
+
+    def unlink(self) -> None:
+        """Disconnect the caller's Google link; v2 has no user Alexa unlink route."""
+        self._request("POST", "integrations/google/unlink/", json={})

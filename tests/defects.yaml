@@ -4,7 +4,7 @@
 defects:
   - id: S1
     owner_task: 16
-    state: unfixed
+    state: fixed
     test: tests/test_defects.py::test_s1_rate_limit_wait_does_not_block_the_event_loop
   - id: S2
     owner_task: 10

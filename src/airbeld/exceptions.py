@@ -22,7 +22,7 @@ class RateLimitError(AirbeldError):
     def __init__(
         self,
         message: str = "Rate limit exceeded",
-        retry_after: int | None = None,
+        retry_after: float | None = None,
     ) -> None:
         super().__init__(message)
         self.retry_after = retry_after
@@ -47,3 +47,23 @@ class NetworkError(AirbeldError):
 
     def __init__(self, message: str = "Network error occurred") -> None:
         super().__init__(message)
+
+
+class NotFoundError(ApiError):
+    """Unknown or inaccessible resource (404)."""
+
+
+class PaymentError(ApiError):
+    """The caller's plan does not permit the operation (402)."""
+
+
+class UpstreamError(ApiError):
+    """Backend or upstream service failure (5xx)."""
+
+
+class DeadlineError(NetworkError):
+    """The overall operation budget expired."""
+
+
+class ContractError(AirbeldError):
+    """The backend returned a response outside the pinned contract."""

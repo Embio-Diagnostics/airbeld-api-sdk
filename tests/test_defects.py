@@ -40,11 +40,6 @@ async def test_s2_client_sends_the_package_version_in_user_agent():
         assert client._client.headers["User-Agent"] == f"airbeld-api-sdk/{installed}"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="S1: _request calls time.sleep(Retry-After) on the event loop (fixed by task 16)",
-)
 @pytest.mark.asyncio
 async def test_s1_rate_limit_wait_does_not_block_the_event_loop():
     """S1: while the SDK waits out a 429, other coroutines must keep running.
@@ -65,9 +60,11 @@ async def test_s1_rate_limit_wait_does_not_block_the_event_loop():
     try:
         with patch.object(httpx.AsyncClient, "request", side_effect=responses):
             async with AirbeldClient(token="test-token") as client:
-                assert await client.async_get_devices() == []
+                assert await client.list_devices() == []
     finally:
         beat.cancel()
+        await asyncio.gather(beat, return_exceptions=True)
+    ticks.append(loop.time())
     longest_gap = max(b - a for a, b in pairwise(ticks))
 
     assert longest_gap < 0.5, f"event loop was blocked for {longest_gap:.2f}s during a 429 wait"

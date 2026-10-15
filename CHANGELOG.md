@@ -4,6 +4,36 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.0.0] - Candidate (not published)
+
+### Breaking changes
+
+- The whole package is v2-only. Removed v1 routes, login/token helper,
+  integer-addressed and historical/all-readings methods, v1 models and examples.
+  v1 users remain on the published 0.x line; 1.0 takes a bearer token.
+
+### Added
+
+- Sync and async v2 facades: devices, latest readings, scores, estate status,
+  preferences, legacy-id resolution and integration link/grant/unlink endpoints.
+- Pinned backend OpenAPI snapshot and reproducible generated Pydantic v2 models;
+  `just contract-check` verifies checksum and generated-model drift.
+- Batches capped at 50 (readings/scores) and 200 (legacy resolver), bounded async
+  workers and operation budgets, injectable httpx clients and typed failures.
+- Complete resolver result type despite the archive's optional read-only fields.
+
+### Fixed
+
+- S1: async Retry-After waits use `asyncio.sleep`, leaving the event loop responsive.
+- Retry waits no longer exceed the remaining operation budget.
+
+### Release status
+
+- GitHub pre-release artifact attachment and hash-pinned install verification are
+  post-merge orchestrator steps. Nothing is published to PyPI by this change.
+
+## [0.4.0 CI changes] - Unreleased on 0.x
+
 ### Fixed
 
 - **User-Agent version:** requests sent `airbeld-api-sdk/0.1.1` regardless of the installed
@@ -18,11 +48,6 @@ All notable changes to this project will be documented in this file.
   `vX.Y.Z` tag publishes to PyPI only after manual approval of the `pypi` environment. Every tag
   also attaches the wheel with its sha256 to a GitHub pre-release.
 - `tests/defects.yaml` and `scripts/check_defects.py` to track known defects.
-
-### Known issues
-
-- `S1`: the SDK waits out a 429 `Retry-After` with `time.sleep`, blocking the event loop
-  (pinned by a strict xfail test; fixed in the 1.0 work).
 
 ## [0.4.0] - 2025-10-14
 

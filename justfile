@@ -8,7 +8,7 @@ run := "uv run --frozen --all-extras --all-groups"
 default: ci
 
 # Everything CI runs, in CI's order.
-ci: lint typecheck test defects actionlint smoke
+ci: lint typecheck contract-check test defects actionlint smoke
 
 # Install the locked dependencies (runtime, extras and dev groups).
 sync:
@@ -20,6 +20,9 @@ lint:
 
 typecheck:
     {{run}} mypy src
+
+contract-check:
+    uv run --frozen --offline --all-extras --all-groups python scripts/generate_models.py --check
 
 test:
     {{run}} pytest -q

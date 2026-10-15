@@ -27,6 +27,10 @@ pip install -e ".[dev]"
 `just ci` runs everything CI runs (lint, format check, mypy strict, pytest, the defect
 manifest, actionlint, and a build + wheel smoke import). The individual checks:
 
+It also runs `just contract-check`: the offline checksum and generated-model
+comparison documented in `docs/api-contract.md`. The generator is a locked dev
+dependency; generation is not part of runtime installation.
+
 All changes must pass these checks before committing:
 
 ```bash
@@ -84,7 +88,9 @@ reproduces it; the change that fixes it flips the entry to `fixed` and removes t
 
 ## API Contract
 
-The `docs/api-contract.md` file is the **source of truth** for backend endpoints, authentication, and payload schemas. Always consult it when implementing new features or fixing bugs.
+The vendored `docs/contracts/v2-current.yaml` and `pin.json` are the contract
+input. `docs/api-contract.md` explains the facade's routes and generation.
+Never hand-edit `_generated.py`; run the locked generator and the drift gate.
 
 ## Public API Stability
 
@@ -140,8 +146,6 @@ cp .env.example .env
 # Edit with your test credentials
 AIRBELD_API_BASE=https://api.airbeld.com
 AIRBELD_API_TOKEN=your-jwt-token
-AIRBELD_USER_EMAIL=your-email@example.com
-AIRBELD_USER_PASSWORD=your-password
 ```
 
 **Never commit secrets to version control.**
@@ -165,6 +169,12 @@ async def test_feature_name():
 ```
 
 ## Release Process
+
+**1.0 candidate hold:** no publish action is authorized during this packet. The
+orchestrator runs the existing candidate job after merge and verifies a
+hash-pinned wheel install. The final `v1.0.0` wheel stays on a GitHub pre-release
+until coordinated task 35 approves uploading that exact file to PyPI. Do not
+approve the PyPI environment before then. v1 consumers stay on the 0.x line.
 
 Releases go out from a tag through `.github/workflows/publish.yml` (OIDC trusted publishing).
 Nobody uploads from a laptop; there is no `twine upload` step and no API token.
