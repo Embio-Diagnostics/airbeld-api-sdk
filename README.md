@@ -58,9 +58,6 @@ the same method names, without `await`. The runnable example
 | `device_status()` | Estate-wide list of `DeviceStatusEntry` |
 | `preferences()` | One `UserPreferences` object |
 | `resolve_legacy_device_ids(ids)` | Sorted, unique list of `ResolvedDeviceId(id: int, uid: str)`, chunked by 200; unknown/inaccessible ids omitted |
-| `link_google()` | Generated `IntegrationLink` |
-| `alexa_grant(grant_code, region)` | Generated `IntegrationLink`; region `NA`, `EU`, `FE`; indeterminate exchanges are not retried |
-| `unlink()` | Disconnects the caller's Google link; no Alexa lifecycle or user unlink route exists in this contract |
 | `set_token(new_token)` | Updates bearer authorization on subsequent requests |
 
 Batch input duplicates are removed in first-occurrence order; empty input makes
@@ -69,6 +66,17 @@ entries, rather than treating them as empty telemetry. A whole-request failure
 raises an exception rather than returning an incomplete list. Wire camelCase
 fields become snake_case attributes. Models live in `airbeld._generated`; callers
 normally consume the facade's typed results instead of constructing wire models.
+
+### Voice assistant linking
+
+airbeld™'s Alexa and Google Home integrations use these methods to link a
+person's account. Other applications do not need them.
+
+| Method (both clients) | Returns / behavior |
+|---|---|
+| `link_google()` | Generated `IntegrationLink` |
+| `alexa_grant(grant_code, region)` | Generated `IntegrationLink`; region `NA`, `EU`, `FE`; indeterminate exchanges are not retried |
+| `unlink()` | Disconnects the caller's Google link; no Alexa lifecycle or user unlink route exists in this contract |
 
 ## Transport and errors
 
