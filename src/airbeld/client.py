@@ -26,6 +26,8 @@ from ._generated import (
     ReadingsBatchRequestRequest,
     ScoresBatchRequestRequest,
     UserPreferences,
+    VoiceDeviceStatesInputRequest,
+    VoiceDeviceStatesResponse,
 )
 from .exceptions import (
     ApiError,
@@ -62,6 +64,21 @@ def _parse_list(model: type[Model], data: Any) -> list[Model]:
 def _chunks(items: Sequence[Item], cap: int) -> list[list[Item]]:
     unique = list(dict.fromkeys(items))
     return [unique[index : index + cap] for index in range(0, len(unique), cap)]
+
+
+def _voice_device_states_payload(uids: Sequence[str], legacy_ids: Sequence[int]) -> dict[str, Any]:
+    for value in (uids, legacy_ids):
+        if isinstance(value, str | bytes | bytearray):
+            raise TypeError("uids and legacy_ids must be sequences of ids, not a bare str or bytes")
+    # Dedupe first-occurrence, as the server does, before checking the combined total.
+    unique_uids = list(dict.fromkeys(uids))
+    unique_legacy_ids = list(dict.fromkeys(legacy_ids))
+    if not 1 <= len(unique_uids) + len(unique_legacy_ids) <= 50:
+        raise ValueError("voice_device_states takes 1 to 50 unique uids and legacy ids in total")
+    # Both keys are always sent as lists: the server rejects null.
+    return VoiceDeviceStatesInputRequest.model_validate(
+        {"uids": unique_uids, "legacyIds": unique_legacy_ids}
+    ).model_dump(by_alias=True)
 
 
 def _retry_after(value: str | None) -> float | None:
@@ -291,6 +308,16 @@ class AirbeldClient(_Settings):
                 resolved[pair.id] = pair
         return sorted(resolved.values(), key=lambda pair: pair.id)
 
+    async def voice_device_states(
+        self, *, uids: Sequence[str] = (), legacy_ids: Sequence[int] = ()
+    ) -> VoiceDeviceStatesResponse:
+        payload = _voice_device_states_payload(uids, legacy_ids)
+        # A read-only POST: _request retries transport errors and 429 within the deadline.
+        response = await self._request(
+            "POST", "integrations/voice/device-states/", retry_safe=True, json=payload
+        )
+        return _parse(VoiceDeviceStatesResponse, response.json())
+
     async def link_google(self) -> IntegrationLink:
         return _parse(
             IntegrationLink,
@@ -432,6 +459,16 @@ class SyncAirbeldClient(_Settings):
             for pair in _parse_list(ResolvedDeviceId, response.json()):
                 resolved[pair.id] = pair
         return sorted(resolved.values(), key=lambda pair: pair.id)
+
+    def voice_device_states(
+        self, *, uids: Sequence[str] = (), legacy_ids: Sequence[int] = ()
+    ) -> VoiceDeviceStatesResponse:
+        payload = _voice_device_states_payload(uids, legacy_ids)
+        # A read-only POST: _request retries transport errors and 429 within the deadline.
+        response = self._request(
+            "POST", "integrations/voice/device-states/", retry_safe=True, json=payload
+        )
+        return _parse(VoiceDeviceStatesResponse, response.json())
 
     def link_google(self) -> IntegrationLink:
         return _parse(

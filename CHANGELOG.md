@@ -4,6 +4,21 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-08
+
+### Added
+
+- `voice_device_states(*, uids=(), legacy_ids=())` on both facades: one POST to
+  `integrations/voice/device-states/` returning the generated
+  `VoiceDeviceStatesResponse` (`as_of` and per-device `ok`/`forbidden` results in
+  server order). Input is deduped in first-occurrence order; 0 or more than 50
+  unique ids in total, or a bare `str`/`bytes` argument, is refused before any
+  request.
+- Contract snapshot re-pinned to backend tag `v0.15.0` (`1cde4e9c`); generated
+  models gain `VoiceDeviceStatesInputRequest`, `VoiceDeviceStatesResponse`,
+  `VoiceDeviceState` and `LegacyId`. `ScoresBatchRequestRequest.uids` changes its
+  description text only.
+
 ## [1.0.0] - 2026-12-04
 
 ### Breaking changes

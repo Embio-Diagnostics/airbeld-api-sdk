@@ -4,7 +4,7 @@ This file is the single version source: hatch reads ``__version__`` below to set
 package metadata (see ``[tool.hatch.version]`` in pyproject.toml).
 """
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 
 def get_user_agent() -> str:

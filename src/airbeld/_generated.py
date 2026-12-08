@@ -258,7 +258,7 @@ class ScoresBatchRequestRequest(BaseModel):
     uids: Annotated[
         list[Uid] | None,
         Field(
-            description="Device uids to fetch (at most 50 unique and 200 raw entries). Duplicates are removed while preserving order. An explicit empty array returns zero results; omit the field to fetch all owned devices.",
+            description="Device uids to fetch (at most 50 unique and 200 raw entries). Duplicates are removed while preserving order. An explicit empty array returns zero results. Omit the field to fetch every device the caller can read (personal, organization-owned, and shared or role-granted); that call answers 400 when the caller can read more than 200 devices; send explicit uid lists then.",
             max_length=200,
         ),
     ] = None
@@ -294,6 +294,46 @@ class IntegrationLink(BaseModel):
     created_at: Annotated[AwareDatetime | None, Field(alias="createdAt")] = None
     updated_at: Annotated[AwareDatetime | None, Field(alias="updatedAt")] = None
     revoked_at: Annotated[AwareDatetime | None, Field(alias="revokedAt")] = None
+
+
+class LegacyId(RootModel[int]):
+    model_config = ConfigDict(populate_by_name=True)
+    root: Annotated[int, Field(ge=1, le=9223372036854775807)]
+
+
+class VoiceDeviceStatesInputRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+    uids: Annotated[
+        list[Uid] | None,
+        Field(
+            description="Device uids (at most 200 entries; duplicates are removed while preserving order).",
+            max_length=200,
+        ),
+    ] = None
+    legacy_ids: Annotated[
+        list[LegacyId] | None,
+        Field(
+            alias="legacyIds",
+            description="Legacy integration ids (at most 200 entries; duplicates are removed while preserving order). Only a cohort device's own legacy id resolves.",
+            max_length=200,
+        ),
+    ] = None
+
+
+class VoiceDeviceState(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+    uid: str | None
+    legacy_id: Annotated[int | None, Field(alias="legacyId")]
+    status: Annotated[
+        Literal["ok", "forbidden"], Field(description="* `ok` - ok\n* `forbidden` - forbidden")
+    ]
+    type: str | None
+    connectivity: Literal["online", "offline"] | None
+    stale: bool | None
+    measured_at: Annotated[AwareDatetime | None, Field(alias="measuredAt")]
+    readings: dict[str, Any] | None
+    iaq_score: Annotated[float | None, Field(alias="iaqScore")]
+    ever_reported: Annotated[bool | None, Field(alias="everReported")]
 
 
 class DeviceV2List(BaseModel):
@@ -452,6 +492,12 @@ class BatchScoresEntryV2(BaseModel):
     ]
     iaq: LatestIaqScore | None
     comfort: LatestScore | None
+
+
+class VoiceDeviceStatesResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+    as_of: Annotated[AwareDatetime, Field(alias="asOf")]
+    results: list[VoiceDeviceState]
 
 
 class BatchReadingsEntryV2(BaseModel):

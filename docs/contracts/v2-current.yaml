@@ -2,17 +2,11 @@ openapi: 3.0.3
 info:
   title: airbeld™ API
   version: 1.0.0 (v2)
-  x-badges:
-  - label: Python
-    message: 3.8+
-    color: blue
-  description: API for managing IoT devices and sensor data
+  description: 'The airbeld™ platform API: devices, locations, readings, plans and
+    sharing.'
   contact:
-    name: API Support
-    email: api-support@yourcompany.com
-  license:
-    name: MIT License
-    url: https://opensource.org/licenses/MIT
+    name: airbeld™
+    email: contact@airbeld.com
 paths:
   /api/v2/advanced-reports/{report_type}/:
     post:
@@ -328,8 +322,10 @@ paths:
         is checked with the EU VIES service — a number VIES calls invalid is refused
         with 400 (`vatNumber`, code `vat_number_invalid`) and nothing is stored, while
         VIES being unavailable stores the identity with `vatStatus: unverified` and
-        VAT charged. Saving an identity without the number ("continue with VAT") clears
-        an earlier reverse-charge treatment.'
+        VAT charged by `taxTreatment`. Card checkout instead applies `cardTaxTreatment`:
+        the reverse charge for a business in another EU country whose unverified number
+        has its country''s format, re-checked after purchase. Saving an identity without
+        the number ("continue with VAT") clears an earlier reverse-charge treatment.'
       summary: Read the caller's personal billing identity (v2)
       tags:
       - Billing (v2)
@@ -354,8 +350,10 @@ paths:
         is checked with the EU VIES service — a number VIES calls invalid is refused
         with 400 (`vatNumber`, code `vat_number_invalid`) and nothing is stored, while
         VIES being unavailable stores the identity with `vatStatus: unverified` and
-        VAT charged. Saving an identity without the number ("continue with VAT") clears
-        an earlier reverse-charge treatment.'
+        VAT charged by `taxTreatment`. Card checkout instead applies `cardTaxTreatment`:
+        the reverse charge for a business in another EU country whose unverified number
+        has its country''s format, re-checked after purchase. Saving an identity without
+        the number ("continue with VAT") clears an earlier reverse-charge treatment.'
       summary: Set the caller's personal billing identity (v2)
       tags:
       - Billing (v2)
@@ -841,6 +839,11 @@ paths:
                 was withheld. This is the file-bodied counterpart of the `truncatedTo`
                 field the JSON history routes return; a client reads the cap itself
                 from `/api/v2/me/plan/`.'
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
           description: ZIP archive of per-sector CSVs.
         '400':
           content:
@@ -917,8 +920,10 @@ paths:
   /api/v2/conquair/log-categories/:
     get:
       operationId: api_v2_conquair_log_categories_list
+      description: The system categories plus the categories you created.
+      summary: List Conquair log categories
       tags:
-      - api
+      - Conquair (v2)
       security:
       - cookieAuth: []
       - bearerAuth: []
@@ -933,8 +938,10 @@ paths:
           description: ''
     post:
       operationId: api_v2_conquair_log_categories_create
+      description: Create a category of your own for your logs.
+      summary: Create a Conquair log category
       tags:
-      - api
+      - Conquair (v2)
       requestBody:
         content:
           application/json:
@@ -954,6 +961,9 @@ paths:
   /api/v2/conquair/log-categories/{id}/:
     patch:
       operationId: api_v2_conquair_log_categories_partial_update
+      description: Change one of your own categories. System categories and other
+        people's categories are refused with 403.
+      summary: Rename a Conquair log category
       parameters:
       - in: path
         name: id
@@ -961,7 +971,7 @@ paths:
           type: integer
         required: true
       tags:
-      - api
+      - Conquair (v2)
       requestBody:
         content:
           application/json:
@@ -979,6 +989,9 @@ paths:
           description: ''
     delete:
       operationId: api_v2_conquair_log_categories_destroy
+      description: Delete one of your own categories. System categories and other
+        people's categories are refused with 403.
+      summary: Delete a Conquair log category
       parameters:
       - in: path
         name: id
@@ -986,7 +999,7 @@ paths:
           type: integer
         required: true
       tags:
-      - api
+      - Conquair (v2)
       security:
       - cookieAuth: []
       - bearerAuth: []
@@ -996,7 +1009,45 @@ paths:
   /api/v2/conquair/logs/:
     get:
       operationId: api_v2_conquair_logs_list
+      description: Your own Conquair logs, newest first (by date, then time), 20 per
+        page by default and at most 200. Filter by location, sector, log category
+        and an inclusive date range.
+      summary: List your Conquair logs
       parameters:
+      - in: query
+        name: category
+        schema:
+          type: array
+          items:
+            type: integer
+        description: Only logs for these log categories (integer ids). REPEAT the
+          parameter to accept several (`?category=1&category=2` - OR-ed); there is
+          no comma-separated form.
+        explode: true
+        style: form
+      - in: query
+        name: dateFrom
+        schema:
+          type: string
+          format: date
+        description: Only logs dated on or after this day (inclusive).
+      - in: query
+        name: dateTo
+        schema:
+          type: string
+          format: date
+        description: Only logs dated on or before this day (inclusive).
+      - in: query
+        name: location
+        schema:
+          type: array
+          items:
+            type: integer
+        description: Only logs for these locations (integer ids). REPEAT the parameter
+          to accept several (`?location=1&location=2` - OR-ed); there is no comma-separated
+          form.
+        explode: true
+        style: form
       - name: page
         required: false
         in: query
@@ -1009,8 +1060,19 @@ paths:
         description: Number of results to return per page.
         schema:
           type: integer
+      - in: query
+        name: sector
+        schema:
+          type: array
+          items:
+            type: integer
+        description: Only logs for these sectors (integer ids). REPEAT the parameter
+          to accept several (`?sector=1&sector=2` - OR-ed); there is no comma-separated
+          form.
+        explode: true
+        style: form
       tags:
-      - api
+      - Conquair (v2)
       security:
       - cookieAuth: []
       - bearerAuth: []
@@ -1023,8 +1085,10 @@ paths:
           description: ''
     post:
       operationId: api_v2_conquair_logs_create
+      description: Record a new log entry, owned by you.
+      summary: Create a Conquair log
       tags:
-      - api
+      - Conquair (v2)
       requestBody:
         content:
           application/json:
@@ -1044,6 +1108,8 @@ paths:
   /api/v2/conquair/logs/{id}/:
     patch:
       operationId: api_v2_conquair_logs_partial_update
+      description: Change the supplied fields of one of your own logs.
+      summary: Update a Conquair log
       parameters:
       - in: path
         name: id
@@ -1051,7 +1117,7 @@ paths:
           type: integer
         required: true
       tags:
-      - api
+      - Conquair (v2)
       requestBody:
         content:
           application/json:
@@ -1069,6 +1135,8 @@ paths:
           description: ''
     delete:
       operationId: api_v2_conquair_logs_destroy
+      description: Delete one of your own logs.
+      summary: Delete a Conquair log
       parameters:
       - in: path
         name: id
@@ -1076,7 +1144,7 @@ paths:
           type: integer
         required: true
       tags:
-      - api
+      - Conquair (v2)
       security:
       - cookieAuth: []
       - bearerAuth: []
@@ -1086,8 +1154,11 @@ paths:
   /api/v2/conquair/logs/export/:
     get:
       operationId: api_v2_conquair_logs_export_retrieve
+      description: A CSV download of your logs, newest first. Takes the same filters
+        as the list.
+      summary: Export your Conquair logs as CSV
       tags:
-      - api
+      - Conquair (v2)
       security:
       - cookieAuth: []
       - bearerAuth: []
@@ -1244,34 +1315,10 @@ paths:
   /api/v2/devices/:
     get:
       operationId: api_v2_devices_list
-      description: |-
-        v2 device resource: v1 behaviour + computed status/lastSeen/stale.
-
-        Inherits v1's queryset scoping and every v1 action; overrides the read
-        serializers (to add the freshness fields), renders standard write responses
-        through that same detail serializer, and adds the batch ``status`` action. The
-        latest-reading map is computed once per list/batch request and handed to the
-        serializers via context; writes deliberately do not fetch it.
-
-        **07/01 — the three v1 readings actions are dropped from the v2 device surface.**
-        The v1 ``readings`` / ``readings_by_date`` (incl. CSV) / ``all_readings_by_date``
-        ``@action``s are superseded under v2 by the consolidated, serializer-backed,
-        uid-addressed readings resource (``DeviceReadingsViewSet`` +
-        ``ReadingsBatchViewSet`` in ``device/api/v2/readings_views.py``, routed in
-        ``urls.py``). Shadowing them to ``None`` here removes them from the router (DRF's
-        ``get_extra_actions`` skips a non-``@action`` attribute), so v2 exposes ONE
-        readings resource — not three v1-shaped ones plus the new one. v1 is untouched:
-        those three actions are unchanged on the v1 ``DeviceViewSet``/router (this only
-        drops their re-routing under v2).
-
-        **07/03 — the two analytics actions are typed (serializer-backed) under v2.**
-        The v1 ``icone`` / ``iaq_comfort`` ``@action``s return RAW dicts (the A4/A5
-        casing/schema drift). Overridden here with serializer-backed bodies
-        (:class:`~drf_backend.apps.device.api.v2.analytics.DeviceIconeSerializer` /
-        ``DeviceComfortSerializer``) so the v2 responses flow through a serializer + the
-        camelCase renderer and document a stable schema. The Kusto read still happens at
-        the ``device.selectors`` seam; v1's ``icone`` / ``iaq_comfort`` actions are
-        untouched (this only reshapes their v2 bodies).
+      description: Every device you have access to, in one array. Each carries `status`,
+        `lastSeen` and `stale`, computed from its latest telemetry; when the telemetry
+        store cannot answer, devices read as offline and the call still returns 200.
+      summary: List your devices
       parameters:
       - in: query
         name: ownership
@@ -1286,7 +1333,7 @@ paths:
           * `shared` - Shared
           * `organization` - Organization
       tags:
-      - api
+      - Devices (v2)
       security:
       - cookieAuth: []
       - bearerAuth: []
@@ -1302,34 +1349,9 @@ paths:
   /api/v2/devices/{uid}/:
     get:
       operationId: api_v2_devices_retrieve
-      description: |-
-        v2 device resource: v1 behaviour + computed status/lastSeen/stale.
-
-        Inherits v1's queryset scoping and every v1 action; overrides the read
-        serializers (to add the freshness fields), renders standard write responses
-        through that same detail serializer, and adds the batch ``status`` action. The
-        latest-reading map is computed once per list/batch request and handed to the
-        serializers via context; writes deliberately do not fetch it.
-
-        **07/01 — the three v1 readings actions are dropped from the v2 device surface.**
-        The v1 ``readings`` / ``readings_by_date`` (incl. CSV) / ``all_readings_by_date``
-        ``@action``s are superseded under v2 by the consolidated, serializer-backed,
-        uid-addressed readings resource (``DeviceReadingsViewSet`` +
-        ``ReadingsBatchViewSet`` in ``device/api/v2/readings_views.py``, routed in
-        ``urls.py``). Shadowing them to ``None`` here removes them from the router (DRF's
-        ``get_extra_actions`` skips a non-``@action`` attribute), so v2 exposes ONE
-        readings resource — not three v1-shaped ones plus the new one. v1 is untouched:
-        those three actions are unchanged on the v1 ``DeviceViewSet``/router (this only
-        drops their re-routing under v2).
-
-        **07/03 — the two analytics actions are typed (serializer-backed) under v2.**
-        The v1 ``icone`` / ``iaq_comfort`` ``@action``s return RAW dicts (the A4/A5
-        casing/schema drift). Overridden here with serializer-backed bodies
-        (:class:`~drf_backend.apps.device.api.v2.analytics.DeviceIconeSerializer` /
-        ``DeviceComfortSerializer``) so the v2 responses flow through a serializer + the
-        camelCase renderer and document a stable schema. The Kusto read still happens at
-        the ``device.selectors`` seam; v1's ``icone`` / ``iaq_comfort`` actions are
-        untouched (this only reshapes their v2 bodies).
+      description: One device you have access to, by `uid`, with `status`, `lastSeen`
+        and `stale` computed from its latest telemetry.
+      summary: Get a device
       parameters:
       - in: path
         name: uid
@@ -1339,7 +1361,7 @@ paths:
           description: A unique identifier for the device.
         required: true
       tags:
-      - api
+      - Devices (v2)
       security:
       - cookieAuth: []
       - bearerAuth: []
@@ -1481,8 +1503,9 @@ paths:
             lifecycle does not permit it
     delete:
       operationId: api_v2_devices_destroy
-      description: Delete a device. Requires **Admin** access on the device — deleting
-        a resource is Admin-only across v2, like deleting a location or a sector.
+      description: Delete a device. A personally held device requires **Admin** access.
+        An organization-owned device requires an **organization Owner**; a Member
+        with device Admin access receives 403.
       summary: Delete device
       parameters:
       - in: path
@@ -1503,9 +1526,17 @@ paths:
         '401':
           description: Authentication required
         '403':
-          description: Admin access is required
+          description: Admin access is required; on an organization device, organization
+            Owner access is required
         '404':
           description: Device not found
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: The device's anchor changed during deletion. Returns code `conflict`;
+            retry the request.
   /api/v2/devices/{uid}/iaq_comfort/:
     get:
       operationId: api_v2_devices_iaq_comfort_retrieve
@@ -1679,10 +1710,30 @@ paths:
         by the device''s opaque `uid`. Returns per-sensor bucketed series with pre-computed
         `aggregates` (avg/max), the resolved window/period, and the `truncatedTo`
         plan-clamp signal. `?format=csv` (or `Accept: text/csv`) returns the CSV export.
-        Honours `If-None-Match` → 304 for an unchanged historical window (skips Kusto).
-        When the telemetry store cannot be reached the response carries NO `ETag`
-        and no request is answered `304`; if the store is genuinely unavailable the
-        request then returns `503 upstream`.'
+        `period=raw` returns every reading in `[start, end)` as recorded, oldest first
+        and with no null filler, rendered in the response''s `timezone`. With a `sensor`
+        it holds that sensor alone; with none it holds every sensor the device reports
+        in one data query, a sensor with no reading in the window having `values:
+        []`. It requires `start` and `end`, covers at most 48 requested hours, and
+        takes no `include`; an empty `sensor=` is refused. It needs no entitlement
+        key; the plan''s history limit still applies. `period=raw` with the CSV format
+        is the raw EXPORT: every reading in `[start, end)`, one row per distinct recorded
+        instant in absolute time order, in the same CSV shape as the other periods
+        (a `timestamp` column plus one `<sensor> (<unit>)` column per sensor the device
+        type declares, kept even when it has no reading; one BOM; blank cells for
+        missing values; the caller''s unit system). A named `sensor` exports that
+        one column and must be one the device type declares; any other is a 400 on
+        `sensor`. The timestamp is device-local wall time with no offset and no fraction,
+        so the two passes of a fall-back hour carry the same text. The window may
+        cover at most 90 calendar days in the device''s timezone (`end` no later than
+        local midnight 90 days after the local date of `start`), measured before any
+        plan or tenancy clamp. A window holding more than 26,784 readings is refused
+        with `400 window_too_large` and no file; a telemetry failure is `503 upstream`
+        and no file. The export needs `data_export` and uses the export throttle,
+        like every CSV. Honours `If-None-Match` → 304 for an unchanged historical
+        window (skips Kusto). When the telemetry store cannot be reached the response
+        carries NO `ETag` and no request is answered `304`; if the store is genuinely
+        unavailable the request then returns `503 upstream`.'
       summary: Consolidated device readings (v2)
       parameters:
       - in: query
@@ -1711,12 +1762,15 @@ paths:
           - day
           - hour
           - latest
-        description: Aggregation period (latest = most-recent bucket).
+          - raw
+        description: Aggregation period (latest = most-recent bucket; raw = every
+          reading as recorded, no aggregation).
       - in: query
         name: sensor
         schema:
           type: string
-        description: Restrict to one sensor by name.
+        description: Restrict to one sensor by name. With `period=raw`, omit it for
+          every sensor the device reports; an empty value is refused.
       - in: query
         name: start
         schema:
@@ -1753,8 +1807,27 @@ paths:
         '304':
           description: Not modified (matched If-None-Match).
         '400':
-          description: Invalid window / period / include, unknown sensor, or sensor
-            not one of this device's database columns.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: 'Invalid window / period / include, unknown sensor, or sensor
+            not one of this device''s database columns. With `period=raw`, also any
+            `include`, an empty `sensor`, a missing `start` or `end`, or a window
+            over 48 hours (JSON) or over 90 days in the device''s timezone (CSV) —
+            all `validation_error`. A raw CSV export also refuses a `sensor` the device
+            type does not declare (`validation_error` on `sensor`). A raw CSV window
+            holding more than 26,784 readings is `window_too_large` (message: `This
+            window holds more than 26,784 readings, the most one raw CSV export serves.
+            Narrow ''start''/''end'' and export the rest separately.`), sent instead
+            of the file.'
+        '402':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: A CSV export (any period) for a device whose plan lacks `data_export`
+            (`entitlement_required`).
         '404':
           description: No such device for this user.
         '500':
@@ -1845,6 +1918,58 @@ paths:
               schema:
                 $ref: '#/components/schemas/V2Error'
           description: 'Telemetry store unavailable (`code: upstream`).'
+  /api/v2/devices/{uid}/release/:
+    post:
+      operationId: api_v2_devices_release_create
+      description: The personal workspace owner releases the device to inventory,
+        ending everyone's access and unplacing it. No request body. Lookup is scoped
+        first (404); a visible organization device is refused before the personal
+        owner check. Ownership or placement drift under the release locks refuses
+        with a retryable conflict and changes nothing.
+      summary: Release a personal device for everyone
+      parameters:
+      - in: path
+        name: uid
+        schema:
+          type: string
+          title: Device UID
+          description: A unique identifier for the device.
+        required: true
+      tags:
+      - Device Assignment
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      responses:
+        '204':
+          description: Device released; no content.
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: device_release_owner_only — Only the person who owns this device
+            can delete it.
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: Device not found or not visible.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: device_release_organization — Organization devices are released
+            from the organization. conflict — ownership/placement changed or release
+            could not complete; nothing changed, retry the request.
   /api/v2/devices/{uid}/release-organization/:
     post:
       operationId: api_v2_devices_release_organization_create
@@ -2162,7 +2287,7 @@ paths:
       description: |-
         Commit the previewed move. Atomic and all-or-nothing: a refused move leaves the device where it is and revokes nobody.
 
-        Requires the `fingerprint` from `POST /api/v2/devices/{uid}/transfer/preview/`; anything that changed since is a `409 stale_preview`, so no one loses access without having been named first. Send an `Idempotency-Key` header to make a retry safe — a replayed key returns the original result and moves nothing twice.
+        Requires the `fingerprint` from `POST /api/v2/devices/{uid}/transfer/preview/`; anything that changed since is a `409 stale_preview`, including changes to hidden internal access. Send an `Idempotency-Key` header to make a retry safe — a replayed key returns the original result and moves nothing twice.
 
         Only an organization's **Owner** may move a device out of an organization, and only the **person who owns a Personal workspace** — its payer, never an Admin they shared the device with — may move one out of it. The destination must be an organization you own or one of your own Personal rooms. Moving a device from one organization to another requires support.
       summary: Move a device between Personal and an organization (v2)
@@ -2533,7 +2658,8 @@ paths:
       description: |-
         Claim or onboard a device into an organization's sector.
 
-        Requires organization Owner or organization-wide Editor access. A device
+        Requires organization Owner or organization-wide Editor access; a Personal
+        source additionally requires organization Owner (403 ``owner_only``). A device
         that sits in a Personal workspace can be moved into an organization only by
         the person who owns that workspace (its payer); anyone else — including an
         Admin the payer shared it with — is refused with a 403 carrying
@@ -2576,10 +2702,11 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/V2Error'
-          description: Organization Owner or organization-wide Editor access is required,
-            and a device in a Personal workspace may be moved into an organization
-            only by the person who owns that workspace — the payer, never an Admin
-            they shared it with; that refusal carries `details.reason` `owner_only`.
+          description: Organization Owner or organization-wide Editor access is required.
+            A Personal-source device additionally requires organization Owner, and
+            a device in a Personal workspace may be moved into an organization only
+            by the person who owns that workspace — the payer, never an Admin they
+            shared it with; that refusal carries `details.reason` `owner_only`.
         '409':
           content:
             application/json:
@@ -2720,20 +2847,10 @@ paths:
   /api/v2/event-preferences/user-device-prefs/:
     get:
       operationId: api_v2_event_preferences_user_device_prefs_list
-      description: |-
-        ViewSet for UserDevicePrefs.
-
-        list: Get all device preferences
-        retrieve: Get specific device preferences by ID
-        create: Create new device preferences
-        update: Update existing device preferences
-        destroy: Deactivate device preferences
-
-        Query params for list:
-        - is_active: Filter for active preferences only (end_date is null)
-        - device_id: Filter by specific device (UID)
+      description: Your own device alert preferences, newest first, including ended
+        ones. `is_active=true` keeps only the active ones; `device_id` keeps one device.
       tags:
-      - api
+      - Event preferences
       security:
       - cookieAuth: []
       - bearerAuth: []
@@ -2746,22 +2863,13 @@ paths:
                 items:
                   $ref: '#/components/schemas/UserDevicePrefs'
           description: ''
+      summary: List your device alert preferences
     post:
       operationId: api_v2_event_preferences_user_device_prefs_create
-      description: |-
-        ViewSet for UserDevicePrefs.
-
-        list: Get all device preferences
-        retrieve: Get specific device preferences by ID
-        create: Create new device preferences
-        update: Update existing device preferences
-        destroy: Deactivate device preferences
-
-        Query params for list:
-        - is_active: Filter for active preferences only (end_date is null)
-        - device_id: Filter by specific device (UID)
+      description: Store the events and notifications settings for one device. The
+        new row becomes the active one and ends the device's previous active row.
       tags:
-      - api
+      - Event preferences
       requestBody:
         content:
           application/json:
@@ -2778,21 +2886,14 @@ paths:
               schema:
                 $ref: '#/components/schemas/UserDevicePrefsCreate'
           description: ''
+      summary: Create a device alert preference
   /api/v2/event-preferences/user-device-prefs-active/:
     get:
       operationId: api_v2_event_preferences_user_device_prefs_active_retrieve
-      description: |-
-        Get the active preference for a specific device.
-
-        Returns a single active preference (end_date is null) for the
-        current user and specified device_id (UID).
-
-        Query params:
-        - device_id: Required - the device UID to get active preference for
-
-        Returns 404 if no active preference found.
+      description: The active device alert preference for the device named by the
+        required `device_id` query parameter; 404 when there is none.
       tags:
-      - api
+      - Event preferences
       security:
       - cookieAuth: []
       - bearerAuth: []
@@ -2803,21 +2904,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/UserDevicePrefs'
           description: ''
+      summary: Get the active device alert preference
   /api/v2/event-preferences/user-device-prefs/{id}/:
     get:
       operationId: api_v2_event_preferences_user_device_prefs_retrieve
-      description: |-
-        ViewSet for UserDevicePrefs.
-
-        list: Get all device preferences
-        retrieve: Get specific device preferences by ID
-        create: Create new device preferences
-        update: Update existing device preferences
-        destroy: Deactivate device preferences
-
-        Query params for list:
-        - is_active: Filter for active preferences only (end_date is null)
-        - device_id: Filter by specific device (UID)
+      description: One of your own device alert preferences by id, active or ended.
       parameters:
       - in: path
         name: id
@@ -2825,7 +2916,7 @@ paths:
           type: integer
         required: true
       tags:
-      - api
+      - Event preferences
       security:
       - cookieAuth: []
       - bearerAuth: []
@@ -2836,9 +2927,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/UserDevicePrefs'
           description: ''
+      summary: Get a device alert preference
     put:
       operationId: api_v2_event_preferences_user_device_prefs_update
-      description: Update preference configuration.
+      description: Replace the events and notifications settings of one of your own
+        device alert preferences.
       parameters:
       - in: path
         name: id
@@ -2846,7 +2939,7 @@ paths:
           type: integer
         required: true
       tags:
-      - api
+      - Event preferences
       security:
       - cookieAuth: []
       - bearerAuth: []
@@ -2857,9 +2950,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/UserDevicePrefs'
           description: ''
+      summary: Replace a device alert preference's settings
     delete:
       operationId: api_v2_event_preferences_user_device_prefs_destroy
-      description: Deactivate preference (soft delete).
+      description: End one of your own device alert preferences. The row is kept with
+        an end date; it is not deleted.
       parameters:
       - in: path
         name: id
@@ -2867,30 +2962,22 @@ paths:
           type: integer
         required: true
       tags:
-      - api
+      - Event preferences
       security:
       - cookieAuth: []
       - bearerAuth: []
       responses:
         '204':
           description: No response body
+      summary: End a device alert preference
   /api/v2/event-preferences/user-location-prefs/:
     get:
       operationId: api_v2_event_preferences_user_location_prefs_list
-      description: |-
-        ViewSet for UserLocationPrefs.
-
-        list: Get all location preferences
-        retrieve: Get specific location preferences by ID
-        create: Create new location preferences
-        update: Update existing location preferences
-        destroy: Deactivate location preferences
-
-        Query params for list:
-        - is_active: Filter for active preferences only (end_date is null)
-        - location_id: Filter by specific location
+      description: Your own location alert preferences, newest first, including ended
+        ones. `is_active=true` keeps only the active ones; `location_id` keeps one
+        location.
       tags:
-      - api
+      - Event preferences
       security:
       - cookieAuth: []
       - bearerAuth: []
@@ -2903,22 +2990,13 @@ paths:
                 items:
                   $ref: '#/components/schemas/UserLocationPrefs'
           description: ''
+      summary: List your location alert preferences
     post:
       operationId: api_v2_event_preferences_user_location_prefs_create
-      description: |-
-        ViewSet for UserLocationPrefs.
-
-        list: Get all location preferences
-        retrieve: Get specific location preferences by ID
-        create: Create new location preferences
-        update: Update existing location preferences
-        destroy: Deactivate location preferences
-
-        Query params for list:
-        - is_active: Filter for active preferences only (end_date is null)
-        - location_id: Filter by specific location
+      description: Store the events and notifications settings for one location. The
+        new row becomes the active one and ends the location's previous active row.
       tags:
-      - api
+      - Event preferences
       requestBody:
         content:
           application/json:
@@ -2935,21 +3013,14 @@ paths:
               schema:
                 $ref: '#/components/schemas/UserLocationPrefsCreate'
           description: ''
+      summary: Create a location alert preference
   /api/v2/event-preferences/user-location-prefs-active/:
     get:
       operationId: api_v2_event_preferences_user_location_prefs_active_retrieve
-      description: |-
-        Get the active preference for a specific location.
-
-        Returns a single active preference (end_date is null) for the
-        current user and specified location_id.
-
-        Query params:
-        - location_id: Required - the location to get active preference for
-
-        Returns 404 if no active preference found.
+      description: The active location alert preference for the location named by
+        the required `location_id` query parameter; 404 when there is none.
       tags:
-      - api
+      - Event preferences
       security:
       - cookieAuth: []
       - bearerAuth: []
@@ -2960,21 +3031,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/UserLocationPrefs'
           description: ''
+      summary: Get the active location alert preference
   /api/v2/event-preferences/user-location-prefs/{id}/:
     get:
       operationId: api_v2_event_preferences_user_location_prefs_retrieve
-      description: |-
-        ViewSet for UserLocationPrefs.
-
-        list: Get all location preferences
-        retrieve: Get specific location preferences by ID
-        create: Create new location preferences
-        update: Update existing location preferences
-        destroy: Deactivate location preferences
-
-        Query params for list:
-        - is_active: Filter for active preferences only (end_date is null)
-        - location_id: Filter by specific location
+      description: One of your own location alert preferences by id, active or ended.
       parameters:
       - in: path
         name: id
@@ -2982,7 +3043,7 @@ paths:
           type: integer
         required: true
       tags:
-      - api
+      - Event preferences
       security:
       - cookieAuth: []
       - bearerAuth: []
@@ -2993,9 +3054,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/UserLocationPrefs'
           description: ''
+      summary: Get a location alert preference
     put:
       operationId: api_v2_event_preferences_user_location_prefs_update
-      description: Update preference configuration.
+      description: Replace the events and notifications settings of one of your own
+        location alert preferences.
       parameters:
       - in: path
         name: id
@@ -3003,7 +3066,7 @@ paths:
           type: integer
         required: true
       tags:
-      - api
+      - Event preferences
       security:
       - cookieAuth: []
       - bearerAuth: []
@@ -3014,9 +3077,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/UserLocationPrefs'
           description: ''
+      summary: Replace a location alert preference's settings
     delete:
       operationId: api_v2_event_preferences_user_location_prefs_destroy
-      description: Deactivate preference (soft delete).
+      description: End one of your own location alert preferences. The row is kept
+        with an end date; it is not deleted.
       parameters:
       - in: path
         name: id
@@ -3024,20 +3089,22 @@ paths:
           type: integer
         required: true
       tags:
-      - api
+      - Event preferences
       security:
       - cookieAuth: []
       - bearerAuth: []
       responses:
         '204':
           description: No response body
+      summary: End a location alert preference
   /api/v2/event-preferences/user-sector-prefs/:
     get:
       operationId: api_v2_event_preferences_user_sector_prefs_list
-      description: 'The v2-mounted sector-prefs aggregate: v1 behavior + the pin-5/7/11
-        additions.'
+      description: Your own sector alert preferences, newest first, including ended
+        ones. `is_active=true` keeps only the active ones; `sector_id` keeps one sector.
+      summary: List your sector alert preferences
       tags:
-      - api
+      - Event preferences
       security:
       - cookieAuth: []
       - bearerAuth: []
@@ -3052,10 +3119,14 @@ paths:
           description: ''
     post:
       operationId: api_v2_event_preferences_user_sector_prefs_create
-      description: 'The v2-mounted sector-prefs aggregate: v1 behavior + the pin-5/7/11
-        additions.'
+      description: Store the events and notifications settings for one sector. The
+        new row becomes the active one and ends the sector's previous active row.
+        Stored richer v2 alert rules that the body leaves out are kept. A new or changed
+        condition on a sensor the sector's devices do not measure is refused with
+        400 `sensor_not_available`.
+      summary: Create a sector alert preference
       tags:
-      - api
+      - Event preferences
       requestBody:
         content:
           application/json:
@@ -3075,18 +3146,11 @@ paths:
   /api/v2/event-preferences/user-sector-prefs-active/:
     get:
       operationId: api_v2_event_preferences_user_sector_prefs_active_retrieve
-      description: |-
-        Get the active preference for a specific sector.
-
-        Returns a single active preference (end_date is null) for the
-        current user and specified sector_id.
-
-        Query params:
-        - sector_id: Required - the sector to get active preference for
-
-        Returns 404 if no active preference found.
+      description: The active sector alert preference for the sector named by the
+        required `sector_id` query parameter; 404 when there is none.
+      summary: Get the active sector alert preference
       tags:
-      - api
+      - Event preferences
       security:
       - cookieAuth: []
       - bearerAuth: []
@@ -3100,8 +3164,8 @@ paths:
   /api/v2/event-preferences/user-sector-prefs/{id}/:
     get:
       operationId: api_v2_event_preferences_user_sector_prefs_retrieve
-      description: 'The v2-mounted sector-prefs aggregate: v1 behavior + the pin-5/7/11
-        additions.'
+      description: One of your own sector alert preferences by id, active or ended.
+      summary: Get a sector alert preference
       parameters:
       - in: path
         name: id
@@ -3109,7 +3173,7 @@ paths:
           type: integer
         required: true
       tags:
-      - api
+      - Event preferences
       security:
       - cookieAuth: []
       - bearerAuth: []
@@ -3122,7 +3186,9 @@ paths:
           description: ''
     put:
       operationId: api_v2_event_preferences_user_sector_prefs_update
-      description: Update preference configuration.
+      description: Replace the events and notifications settings of one of your own
+        sector alert preferences, with the same checks and kept rules as create.
+      summary: Replace a sector alert preference's settings
       parameters:
       - in: path
         name: id
@@ -3130,7 +3196,7 @@ paths:
           type: integer
         required: true
       tags:
-      - api
+      - Event preferences
       security:
       - cookieAuth: []
       - bearerAuth: []
@@ -3143,7 +3209,9 @@ paths:
           description: ''
     delete:
       operationId: api_v2_event_preferences_user_sector_prefs_destroy
-      description: Deactivate preference (soft delete).
+      description: End one of your own sector alert preferences. The row is kept with
+        an end date; it is not deleted.
+      summary: End a sector alert preference
       parameters:
       - in: path
         name: id
@@ -3151,7 +3219,7 @@ paths:
           type: integer
         required: true
       tags:
-      - api
+      - Event preferences
       security:
       - cookieAuth: []
       - bearerAuth: []
@@ -3170,7 +3238,7 @@ paths:
 
         **Item shape:** the `family` discriminator plus exactly the matching family endpoint's payload, and the server-declared `audibleAlarmEligible` — STATIC per event type (the four threshold types are eligible, `smart` is not); clients must never infer eligibility from `eventType`.
 
-        **Filters:** `sector` / `location` (opaque uuid) restrict the feed to the matching family; `device` (public device uid) matches the originating device across ALL families; `sensor`; `isActive`; `eventType`; and the half-open `start`/`end` bounds on `startDate`. Every filter composes with every other one. Dismissed events are excluded exactly like the family endpoints. An unknown query parameter is a 400.
+        **Filters:** `sector` / `location` (opaque uuid) restrict the feed to the matching family; `device` (public device uid) matches the originating device across ALL families; `sensor`; `isActive`; `eventType`; and the half-open `start`/`end` bounds on `startDate`. `withinLocation` includes the location's own events, its current sectors' events and current devices' events; `withinSector` includes that sector and its current devices. Both select the sector only if it belongs to the location (otherwise empty). Never mix these with legacy `sector`/`location` (400). Unknown/deleted places are empty. Dismissed events are excluded exactly like the family endpoints. An unknown query parameter is a 400.
 
         **`sensor` is repeated, not comma-separated:** `?sensor=voc&sensor=co2` returns events for EITHER sensor; a single value is just the one-element case. Its allowed values are published as this parameter's own enum — build the control from the schema, not from the sensor-band-scheme catalog, which covers only the sensors that have colour bands and would silently omit the rest. A value outside the enum is a 400 naming it, never an empty page.
       summary: Your unified events feed (v2)
@@ -3268,6 +3336,21 @@ paths:
           format: date-time
         description: Only events that started at/after this UTC ISO-8601 instant (explicit
           offset required; inclusive). Optional and independent of `end`.
+      - in: query
+        name: withinLocation
+        schema:
+          type: string
+          format: uuid
+        description: Location's own events plus its CURRENT sectors' and devices'
+          events. Cannot mix with sector/location. Unknown/deleted place matches nothing.
+      - in: query
+        name: withinSector
+        schema:
+          type: string
+          format: uuid
+        description: Sector's own events plus its CURRENT devices' events. If withinLocation
+          is given, the sector must currently belong to it, otherwise empty. Cannot
+          mix with sector/location. Unknown/deleted place matches nothing.
       tags:
       - Events (v2)
       security:
@@ -3359,6 +3442,134 @@ paths:
               schema:
                 $ref: '#/components/schemas/V2Error'
           description: No such event for this user.
+  /api/v2/events/count/:
+    get:
+      operationId: api_v2_events_count_retrieve
+      description: The feed's filter semantics without pagination. Pagination and
+        unknown parameters are rejected.
+      summary: Count your matching undismissed events (v2)
+      parameters:
+      - in: query
+        name: device
+        schema:
+          type: string
+          nullable: true
+      - in: query
+        name: end
+        schema:
+          type: string
+          format: date-time
+          nullable: true
+        description: Exclusive startDate bound, explicit timezone offset required;
+          after start when both given.
+      - in: query
+        name: eventType
+        schema:
+          enum:
+          - percentage
+          - multi_thr
+          - above_threshold
+          - below_threshold
+          - smart
+          - ''
+          - null
+          type: string
+          x-spec-enum-id: 334922816c151104
+          nullable: true
+        description: |-
+          * `percentage` - percentage
+          * `multi_thr` - multi_thr
+          * `above_threshold` - above_threshold
+          * `below_threshold` - below_threshold
+          * `smart` - smart
+      - in: query
+        name: isActive
+        schema:
+          type: boolean
+          nullable: true
+        description: True/False/true/false and JSON booleans; unrecognized spellings
+          mean absent, as on the feed.
+      - in: query
+        name: location
+        schema:
+          type: string
+          format: uuid
+          nullable: true
+        description: 'Legacy: location-family rows only.'
+      - in: query
+        name: sector
+        schema:
+          type: string
+          format: uuid
+          nullable: true
+        description: 'Legacy: sector-family rows only.'
+      - in: query
+        name: sensor
+        schema:
+          type: array
+          items:
+            type: string
+            enum:
+            - ambient_light
+            - atm_pressure
+            - co
+            - co2
+            - dew_point
+            - flam_gases
+            - humidity
+            - noise_level_db
+            - nox
+            - pm1
+            - pm10
+            - pm2p5
+            - pm4
+            - temperature
+            - voc
+        description: Repeat to OR sensor names; empty occurrences are ignored.
+        explode: true
+        style: form
+      - in: query
+        name: start
+        schema:
+          type: string
+          format: date-time
+          nullable: true
+        description: Inclusive startDate bound, explicit timezone offset required.
+      - in: query
+        name: withinLocation
+        schema:
+          type: string
+          format: uuid
+          nullable: true
+        description: Location's own events plus its CURRENT sectors' and devices'
+          events. Cannot mix with sector/location. Unknown/deleted place matches nothing.
+      - in: query
+        name: withinSector
+        schema:
+          type: string
+          format: uuid
+          nullable: true
+        description: Sector's own events plus its CURRENT devices' events. If withinLocation
+          is given, the sector must currently belong to it, otherwise empty. Cannot
+          mix with sector/location. Unknown/deleted place matches nothing.
+      tags:
+      - Events (v2)
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventCount'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: Unknown query parameter or invalid filter/window value.
   /api/v2/events/device-events/:
     get:
       operationId: api_v2_events_device_events_list
@@ -3527,6 +3738,39 @@ paths:
               schema:
                 $ref: '#/components/schemas/V2Error'
           description: Invalid payload or more than 100 items.
+  /api/v2/events/dismissals/matching/:
+    post:
+      operationId: api_v2_events_dismissals_matching_create
+      description: Filters are evaluated at execution time, not at the earlier count.
+        An empty object dismisses every undismissed event of the caller. Returns rows
+        actually updated; repeating returns zero. All three families update in one
+        events-database transaction. sensor must be an array of non-empty strings
+        (null/empty array means absent); other null or empty filter values mean absent.
+        Unknown keys are rejected.
+      summary: Dismiss all your matching events (v2)
+      tags:
+      - Events (v2)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventMatchingFiltersRequest'
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MatchingEventDismissal'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: Unknown query parameter or invalid filter/window value.
   /api/v2/events/location-events/:
     get:
       operationId: api_v2_events_location_events_list
@@ -3810,7 +4054,8 @@ paths:
       operationId: api_v2_grants_list
       description: List the access grants on a single target — pass exactly one of
         `locationUuid`, `sectorUuid`, or `deviceUid`. Admin-only on the target (403
-        otherwise); a target the caller has no grant on returns 404.
+        otherwise); on an organization-owned target, only an organization Owner may
+        list access. A target the caller has no grant on returns 404.
       summary: List who has access to a resource (v2)
       parameters:
       - name: cursor
@@ -3942,6 +4187,7 @@ paths:
         502 details.reason=grant_failed or grant_indeterminate; map both to ACCEPT_GRANT_FAILED,
         never success. Indeterminate requires re-enabling. No lifecycle ingress: authorization
         loss is detected at the next refresh/send.'
+      summary: Accept an Alexa grant
       tags:
       - Integrations
       requestBody:
@@ -3995,6 +4241,7 @@ paths:
       operationId: api_v2_integrations_google_link_create
       description: Idempotently link the authenticated caller to Google Home. No request
         fields; submit an empty object or no body.
+      summary: Link your account to Google Home
       tags:
       - Integrations
       security:
@@ -4030,6 +4277,7 @@ paths:
       operationId: api_v2_integrations_google_unlink_create
       description: Idempotently disconnect only the authenticated caller's Google
         Home link. No request fields; submit an empty object or no body.
+      summary: Unlink your account from Google Home
       tags:
       - Integrations
       security:
@@ -4102,6 +4350,65 @@ paths:
               schema:
                 $ref: '#/components/schemas/V2Error'
           description: ''
+  /api/v2/integrations/voice/device-states/:
+    post:
+      operationId: api_v2_integrations_voice_device_states_create
+      description: Latest readings, connectivity and IAQ score for up to 50 devices
+        named by `uids` and/or `legacyIds`, served from the latest-value cache. One
+        result per unique uid in request order, then per unique legacy id in request
+        order, so a device asked for both ways answers twice. Unknown, inaccessible
+        and non-cohort ids are uniformly `forbidden`, echoing only the requested id.
+        `measuredAt` is the latest reading within the last 24 hours; null means none
+        in that window (unlike device detail's `lastSeen`). `connectivity` and `stale`
+        use the device-detail thresholds (10 minutes indoor, 1 hour outdoor). `everReported`
+        is true when `measuredAt` is set; otherwise it comes only from a last-seen
+        answer already cached for the device (true, or false for never reported) and
+        is null when none is cached. Rate limited per user on its own bucket (`v2_voice`);
+        it does not count toward the general per-user limit. 503 `upstream` when telemetry
+        cannot be read within the request's 2.5-second budget.
+      summary: Latest state of devices for a voice assistant
+      tags:
+      - Integrations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VoiceDeviceStatesInputRequest'
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceDeviceStatesResponse'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: 'Missing (`code: not_authenticated`) or invalid (`code: authentication_failed`)
+            credentials.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: ''
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: 'Telemetry store unavailable (`code: upstream`).'
   /api/v2/invitations/:
     get:
       operationId: api_v2_invitations_list
@@ -4195,7 +4502,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/V2Error'
-          description: You are not an Admin.
+          description: Verified email required (email_not_verified), or you are not
+            an Admin.
         '404':
           content:
             application/json:
@@ -4219,8 +4527,9 @@ paths:
       operationId: api_v2_invitations_accept_create
       description: 'Accept a pending invitation addressed to the caller''s Auth0-verified
         email, creating the corresponding access grant. Binds to the verified email
-        (NOT token possession): an unverified email or a mismatch is rejected (400).
-        Idempotent via Idempotency-Key — a retried accept grants once.'
+        (NOT token possession): an unverified email is rejected before lookup or replay
+        (403 email_not_verified); a mismatch stays 404/400. Idempotent via Idempotency-Key
+        — a retried accept grants once.'
       summary: Accept an invitation (v2, idempotent)
       parameters:
       - in: header
@@ -4260,14 +4569,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/V2InvitationAcceptError'
-          description: Unverified email, wrong account, or the invite is no longer
-            valid.
+          description: Wrong account, or the invite is no longer valid.
         '403':
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/V2Error'
-          description: The inviter can no longer grant.
+          description: Verified email required (email_not_verified), or the inviter
+            can no longer grant.
         '404':
           content:
             application/json:
@@ -4313,6 +4622,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/Invitation'
           description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: Verified email required (email_not_verified).
         '404':
           content:
             application/json:
@@ -5159,7 +5474,9 @@ paths:
       operationId: api_v2_me_entitlements_retrieve
       description: Report the authenticated caller's effective subscription plan and
         the premium entitlement keys they currently hold. Used by clients to show/hide
-        premium features without trial-and-error 402s.
+        premium features without trial-and-error 402s. A database outage while building
+        either the personal or the organizations part is a 503, never a Free plan
+        or an empty organization list.
       summary: Your entitlements (v2)
       tags:
       - Entitlements (v2)
@@ -5173,6 +5490,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/MeEntitlements'
           description: ''
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: The database was unreachable; nothing could be verified. Retry
+            later and keep any entitlements already known.
   /api/v2/me/plan/:
     get:
       operationId: api_v2_me_plan_retrieve
@@ -5221,13 +5545,165 @@ paths:
               schema:
                 $ref: '#/components/schemas/MePlan'
           description: ''
+  /api/v2/me/profile/:
+    get:
+      operationId: api_v2_me_profile_retrieve
+      description: 'Your sign-in profile as Auth0 holds it now: email and whether
+        it is verified, name, phone and organization, and whether a password reset
+        or a new verification email can be requested.'
+      summary: Get your current Auth0 profile
+      tags:
+      - User Management
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: ''
+        '429':
+          headers:
+            Retry-After:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: ''
+        '503':
+          headers:
+            Retry-After:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: ''
+    patch:
+      operationId: api_v2_me_profile_partial_update
+      description: Set only supplied metadata fields. Values are trimmed; null or
+        blank clears a key. Empty objects and unknown fields are refused. Email is
+        never writable.
+      summary: Update your profile
+      tags:
+      - User Management
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedProfileUpdateRequest'
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: ''
+        '429':
+          headers:
+            Retry-After:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: ''
+        '503':
+          headers:
+            Retry-After:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: ''
+  /api/v2/me/profile/verification-email/:
+    post:
+      operationId: api_v2_me_profile_verification_email_create
+      description: Caller only. One attempt per 60 seconds and five per rolling 24
+        hours, reserved atomically before Auth0 I/O; failed/ineligible attempts also
+        count. Cache failure refuses with 503. Social identities return verification_not_available;
+        verified password identities return email_already_verified. Auth0 failures,
+        including provider throttling, return 503.
+      summary: Resend your verification email
+      tags:
+      - User Management
+      security:
+      - bearerAuth: []
+      responses:
+        '202':
+          description: Auth0 accepted the job; empty body.
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: ''
+        '429':
+          headers:
+            Retry-After:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: ''
+        '503':
+          headers:
+            Retry-After:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: ''
   /api/v2/me/seats/:
     get:
       operationId: api_v2_me_seats_list
-      description: Owner-only. Rows and total share one database snapshot. Refresh
-        this and /me/plan/ after changes. Optional workspaceUuid must name a workspace
-        you own.
-      summary: List the identities counted in your personal workspace
+      description: Owner-only. Rows and total share one database snapshot. Internal
+        people never consume billable seats; total counts displayed rows, while /me/plan/
+        reports usage. Optional workspaceUuid must name a workspace you own.
+      summary: List visible people in your personal workspace
       parameters:
       - name: page
         required: false
@@ -5272,9 +5748,10 @@ paths:
   /api/v2/me/seats/remove/:
     post:
       operationId: api_v2_me_seats_remove_create
-      description: Owner-only and idempotent. Removes every grant and live pending
-        invitation for the normalized email in this workspace. Owner protection, last-Admin
-        protection or a concurrent target move refuse the whole transaction.
+      description: Owner-only and idempotent for an absent email. Removes visible
+        grants and live pending invitations for the normalized email in this workspace;
+        wholly hidden access returns 404. Owner protection, last-Admin protection
+        or a concurrent target move refuse the whole transaction.
       summary: Remove a person from everything in your personal workspace
       tags:
       - Personal seats (v2)
@@ -6166,6 +6643,8 @@ paths:
   /api/v2/organizations/:
     get:
       operationId: api_v2_organizations_list
+      description: The organizations you are a member of and hold a role in, with
+        your membership and effective role on each. Cursor-paginated.
       summary: List your organizations (v2)
       parameters:
       - name: cursor
@@ -6194,6 +6673,11 @@ paths:
           description: ''
     post:
       operationId: api_v2_organizations_create
+      description: 'Start setting up an organization; it stays pending until its plan
+        starts. You can have one pending organization: calling again returns it, unless
+        its setup window has passed, in which case it is archived and a new one is
+        created. A `billingEmail` sets the billing email; without one, an existing
+        choice is kept, or your own email is used.'
       summary: Create or resume a pending organization (v2)
       tags:
       - Organizations (v2)
@@ -6219,6 +6703,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/V2Error'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: A customer billing operation is in progress (checkout_processing).
   /api/v2/organizations/{organization_uuid}/invitations/:
     get:
       operationId: api_v2_organizations_invitations_list
@@ -6317,7 +6807,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/V2Error'
-          description: Organization Owner required.
+          description: Verified email required (email_not_verified), or Organization
+            Owner required.
         '404':
           content:
             application/json:
@@ -6397,6 +6888,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/V2InvitationAcceptError'
           description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: Verified email required (email_not_verified).
         '404':
           content:
             application/json:
@@ -6466,6 +6963,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/OrganizationInvitation'
           description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: Verified email required (email_not_verified).
         '404':
           content:
             application/json:
@@ -6522,6 +7025,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/OrganizationInvitation'
           description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: Verified email required (email_not_verified).
         '402':
           content:
             application/json:
@@ -6660,6 +7169,15 @@ paths:
         the same cap as a `device_limit` blocker before the commit is attempted.
       summary: Commit an atomic personal-location ownership import (v2, Owner-only)
       parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'Opt-in idempotency token for a retry-safe write. The first request
+          with a given key performs the operation once and stores its response; a
+          retry with the same key replays that response instead of re-running the
+          write. A key still in flight, or reused with a different request body, returns
+          409 (`code: "conflict"`). Max 255 characters.'
       - in: path
         name: location_uuid
         schema:
@@ -6689,6 +7207,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PersonalLocationImportList'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
           description: ''
         '402':
           content:
@@ -6824,6 +7348,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/LocationImportDowngradeConsent'
           description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: Verified email required (email_not_verified).
   /api/v2/organizations/{organization_uuid}/location-imports/{location_uuid}/downgrade-consents/{uuid}/revoke/:
     post:
       operationId: api_v2_organizations_location_imports_downgrade_consents_revoke_create
@@ -6895,6 +7425,13 @@ paths:
         preview cleared.
       summary: Preview a personal-location ownership import (v2, Owner-only)
       parameters:
+      - in: query
+        name: keepHistory
+        schema:
+          type: boolean
+          default: true
+        description: Keep each device's current history start; false restarts history
+          at import. Nothing is deleted and plan history limits still apply.
       - in: path
         name: location_uuid
         schema:
@@ -6918,6 +7455,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PersonalLocationImportPreview'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
           description: ''
         '403':
           content:
@@ -7098,7 +7641,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/V2Error'
-          description: Organization Owner required.
+          description: Verified email required (email_not_verified), or Organization
+            Owner required.
         '404':
           content:
             application/json:
@@ -7155,6 +7699,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/OwnerPromotion'
           description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: Verified email required (email_not_verified).
         '404':
           content:
             application/json:
@@ -7223,6 +7773,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/V2Error'
           description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: Verified email required (email_not_verified).
         '404':
           content:
             application/json:
@@ -7655,6 +8211,194 @@ paths:
               schema:
                 $ref: '#/components/schemas/V2Error'
           description: Zoho is temporarily unavailable.
+  /api/v2/organizations/{organization}/billing/email/:
+    get:
+      operationId: api_v2_organizations_billing_email_retrieve
+      description: Local selection and confirmation snapshot; no Zoho calls. Active
+        and suspended organizations only. zohoReason is always null on GET.
+      summary: Read an organization's billing email (Owner-only)
+      parameters:
+      - in: path
+        name: organization
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Billing (v2)
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationBillingEmail'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: Authentication required.
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: Organization Owner required.
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: No visible organization.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingEmailConflict'
+          description: Lifecycle refusal, no_billing_account, checkout_in_progress,
+            or billing_change_in_progress. Nothing is saved on refusal.
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: Rate limited.
+    put:
+      operationId: api_v2_organizations_billing_email_update
+      description: Commits the normalized address first, then sends only email to
+        Zoho. A 200 not_confirmed keeps the selection saved; zohoReason describes
+        this provider attempt. Requires an active current-environment binding, not
+        a live subscription. Unchanged and confirmed makes no Zoho call.
+      summary: Change an organization's billing email (Owner-only)
+      parameters:
+      - in: path
+        name: organization
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Billing (v2)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrganizationBillingEmailRequestRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationBillingEmail'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: Authentication required.
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: Organization Owner required.
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: No visible organization.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingEmailConflict'
+          description: Lifecycle refusal, no_billing_account, checkout_in_progress,
+            or billing_change_in_progress. Nothing is saved on refusal.
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: Rate limited.
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: ''
+  /api/v2/organizations/{organization}/billing/email/sync/:
+    post:
+      operationId: api_v2_organizations_billing_email_sync_create
+      description: Accepts no selection. Re-sends the currently saved address, never
+        an address from a stale browser tab. Empty selection is 400. The same eligibility
+        and in-progress refusals as PUT apply.
+      summary: Retry the saved organization billing email (Owner-only)
+      parameters:
+      - in: path
+        name: organization
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Billing (v2)
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationBillingEmail'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: Authentication required.
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: Organization Owner required.
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: No visible organization.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingEmailConflict'
+          description: Lifecycle refusal, no_billing_account, checkout_in_progress,
+            or billing_change_in_progress. Nothing is saved on refusal.
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: Rate limited.
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: ''
   /api/v2/organizations/{organization}/billing/identity/:
     get:
       operationId: api_v2_organizations_billing_identity_retrieve
@@ -7667,8 +8411,10 @@ paths:
         is checked with the EU VIES service — a number VIES calls invalid is refused
         with 400 (`vatNumber`, code `vat_number_invalid`) and nothing is stored, while
         VIES being unavailable stores the identity with `vatStatus: unverified` and
-        VAT charged. Saving an identity without the number ("continue with VAT") clears
-        an earlier reverse-charge treatment.'
+        VAT charged by `taxTreatment`. Card checkout instead applies `cardTaxTreatment`:
+        the reverse charge for a business in another EU country whose unverified number
+        has its country''s format, re-checked after purchase. Saving an identity without
+        the number ("continue with VAT") clears an earlier reverse-charge treatment.'
       summary: Read an organization's billing identity (v2, Owner-only)
       parameters:
       - in: path
@@ -7712,11 +8458,14 @@ paths:
         is checked with the EU VIES service — a number VIES calls invalid is refused
         with 400 (`vatNumber`, code `vat_number_invalid`) and nothing is stored, while
         VIES being unavailable stores the identity with `vatStatus: unverified` and
-        VAT charged. Saving an identity without the number ("continue with VAT") clears
-        an earlier reverse-charge treatment. Only an Organization Owner may set it,
-        as only an Owner may buy for the organization; an archived organization is
-        refused with 409. An unresolved automatic invoice also returns 409 with reason
-        automatic_invoice_unresolved; billing details stay unchanged.'
+        VAT charged by `taxTreatment`. Card checkout instead applies `cardTaxTreatment`:
+        the reverse charge for a business in another EU country whose unverified number
+        has its country''s format, re-checked after purchase. Saving an identity without
+        the number ("continue with VAT") clears an earlier reverse-charge treatment.
+        Only an Organization Owner may set it, as only an Owner may buy for the organization;
+        an archived organization is refused with 409. An unresolved automatic invoice
+        also returns 409 with reason automatic_invoice_unresolved; billing details
+        stay unchanged.'
       summary: Set an organization's billing identity (v2, Owner-only)
       parameters:
       - in: path
@@ -7895,7 +8644,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/V2Error'
-          description: The organization is archived.
+          description: The organization is archived, or a checkout or billing change
+            is in progress for its customer — refresh and retry shortly (code conflict,
+            reason checkout_processing).
   /api/v2/organizations/{organization}/billing/invoices/:
     get:
       operationId: api_v2_organizations_billing_invoices_retrieve
@@ -8123,6 +8874,88 @@ paths:
               schema:
                 $ref: '#/components/schemas/V2Error'
           description: ''
+  /api/v2/organizations/{organization}/billing/plan-change/quote/:
+    get:
+      operationId: api_v2_organizations_billing_plan_change_quote_retrieve
+      description: Owner-only read. Immediate changes estimate the charge including
+        VAT and account credit; term-end changes report the date and no amount. No
+        subscription or operation is written.
+      summary: Quote an organization plan change (v2)
+      parameters:
+      - in: query
+        name: interval
+        schema:
+          enum:
+          - month
+          - year
+          type: string
+          x-spec-enum-id: f69c7eb64e1ab9ca
+          minLength: 1
+        description: |-
+          * `month` - month
+          * `year` - year
+        required: true
+      - in: path
+        name: organization
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: query
+        name: plan
+        schema:
+          enum:
+          - enterprise
+          - enterprise_pro
+          type: string
+          x-spec-enum-id: 69f4a32252e57089
+          minLength: 1
+        description: |-
+          * `enterprise` - enterprise
+          * `enterprise_pro` - enterprise_pro
+        required: true
+      tags:
+      - Billing (v2)
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationPlanChangeQuote'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: ''
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: ''
   /api/v2/organizations/{organization}/billing/summary/:
     get:
       operationId: api_v2_organizations_billing_summary_retrieve
@@ -8171,6 +9004,7 @@ paths:
   /api/v2/organizations/{uuid}/:
     get:
       operationId: api_v2_organizations_retrieve
+      description: One organization you are a member of and hold a role in; 404 otherwise.
       summary: Retrieve an organization by uuid (v2)
       parameters:
       - in: path
@@ -8199,6 +9033,8 @@ paths:
           description: ''
     put:
       operationId: api_v2_organizations_update
+      description: Change the organization's name. Only an organization Owner can;
+        anyone else gets 403.
       summary: Rename an organization (v2, Owner-only)
       parameters:
       - in: path
@@ -8239,6 +9075,8 @@ paths:
           description: ''
     patch:
       operationId: api_v2_organizations_partial_update
+      description: Change the organization's name. Only an organization Owner can;
+        anyone else gets 403.
       summary: Rename an organization (v2, Owner-only)
       parameters:
       - in: path
@@ -8466,12 +9304,16 @@ paths:
         selection reports); a sensor a device does not report is absent from that
         entry, never a null-filled series. `bucketTimezone` is the common calendar
         the buckets were cut in; each entry''s `deviceTimezone` is that device''s
-        own zone — they are not the same thing. A uid the caller cannot read is reported
-        uniformly as `forbidden` with nothing else attached (never an existence oracle),
-        so a mixed request is a 200 carrying both. Each `ok` entry reports the window
-        it was ACTUALLY read over plus its own `truncatedTo`, because the shared window
-        is the narrowest plan allowance across the selection and a device can be shortened
-        by a sibling''s.'
+        own zone — they are not the same thing. With `sensor_comparison` enforcement
+        armed, ALL requested devices must first be visible (unknown/ungranted uid
+        → 404), then each device''s RESOURCE plan must carry the key (any gap → standard
+        402 entitlement_required; no partial result). The shipped kill-switch keeps
+        the key unenforced and the legacy partial-success behavior: a uid the caller
+        cannot read is reported uniformly as `forbidden` with nothing else attached
+        (never an existence oracle), so a mixed request is a 200 carrying both. Each
+        `ok` entry reports the window it was ACTUALLY read over plus its own `truncatedTo`,
+        because the shared window is the narrowest plan allowance across the selection
+        and a device can be shortened by a sibling''s.'
       summary: Bounded multi-device comparison readings (v2)
       tags:
       - Sensor Data (v2)
@@ -8491,6 +9333,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/ComparisonReadingsResponseV2'
           description: ''
+        '402':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: A requested device's resource plan lacks sensor_comparison.
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: A requested device is unknown or inaccessible (when comparison
+            enforcement is armed).
         '400':
           description: Invalid body / window / timezone / unknown sensor, over the
             5-device cap, or a `raw` request wider than 7 days.
@@ -8564,6 +9419,69 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: ''
+  /api/v2/report/daily/:
+    post:
+      operationId: api_v2_report_daily_create
+      description: Returns the PDF of a sent daily air report email, built from the
+        snapshot saved when it was sent. The caller must be the email's recipient.
+        With `workspaceId`, the PDF covers that workspace, which must be in the email
+        and still one the caller is in; without it, every workspace of the email the
+        caller is still in. A workspace counts while the caller is a member of its
+        organization (not suspended or archived), owns the Personal workspace, or
+        holds access to something in it. The caller's plan is not checked. The response
+        is an attachment named by `Content-Disposition` (`attachment; filename="daily-air-report-<date>.pdf"`).
+      summary: Download the daily email's PDF (v2)
+      tags:
+      - Reports
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DailyReportPdfRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: '`not_authenticated` / `authentication_failed`: sign-in required
+            (the JWT authenticator sends no challenge, so this is 403, not 401).'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: '`not_found`: the id is malformed, unknown or another person''s;
+            the workspace is not in the email or no longer the caller''s; or no workspace
+            of the email is still the caller''s.'
+        '410':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: '`expired`: the report is past its 90 days.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: 'Rate limit exceeded (`code: throttled`; see `Retry-After`).'
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: '`upstream`: the report service is unavailable; try again.'
   /api/v2/scores/batch/:
     post:
       operationId: api_v2_scores_batch_create
@@ -8592,7 +9510,8 @@ paths:
                 $ref: '#/components/schemas/BatchScoresResponseV2'
           description: ''
         '400':
-          description: Invalid body or over the device cap.
+          description: Invalid body; more than 50 unique `uids`; or `uids` omitted
+            while the caller can read more than 200 devices.
         '503':
           content:
             application/json:
@@ -9540,9 +10459,76 @@ paths:
               schema:
                 $ref: '#/components/schemas/V2Error'
           description: Authentication required (session authentication)
+  /api/v2/users/me/email-settings/:
+    get:
+      operationId: api_v2_users_me_email_settings_retrieve
+      description: The caller's switches for the daily air report email and for weather
+        alerts (push and email), with the daily report's send time and time zone.
+        Both switches are off until the person turns them on. A switch takes effect
+        only while the account's receiveNotifications is on; this route neither reports
+        nor changes that toggle. No plan gate applies.
+      summary: Get your email settings
+      tags:
+      - User Management
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmailSettings'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: ''
+    patch:
+      operationId: api_v2_users_me_email_settings_partial_update
+      description: 'Send at least one setting; fields left out keep their value and
+        unknown fields are refused. dailyReportSendTime moves in 15-minute steps and
+        must be sent together with dailyReportTimeZone: UTC, or an IANA name with
+        a slash such as Europe/Athens. A single-word name such as GMT or localtime
+        is refused. Returns the settings after the write. No plan gate applies.'
+      summary: Change your email settings
+      tags:
+      - User Management
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedEmailSettingsUpdateRequest'
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmailSettings'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2Error'
+          description: ''
   /api/v2/users/me/onboarding/:
     get:
       operationId: api_v2_users_me_onboarding_retrieve
+      description: 'Your onboarding progress in the dashboard and in the mobile app:
+        when you completed the welcome, when you dismissed the checklist, and the
+        latest news id you have seen.'
       summary: Get your onboarding progress
       tags:
       - User Management
@@ -9918,6 +10904,92 @@ components:
       - graceEndsAt
       - nextRetryAt
       - recoveryAction
+    BillingEmailConflict:
+      type: object
+      description: |-
+        The canonical v2 error envelope.
+
+        Every 4xx/5xx served under ``/api/v2/`` uses this single shape (produced by
+        ``drf_backend.config.exceptions.exception_handler``). Clients branch on
+        ``code`` — never on ``message`` or the HTTP status alone.
+      properties:
+        code:
+          enum:
+          - conflict
+          - no_billing_account
+          - checkout_in_progress
+          - billing_change_in_progress
+          type: string
+          description: |-
+            * `conflict` - conflict
+            * `no_billing_account` - no_billing_account
+            * `checkout_in_progress` - checkout_in_progress
+            * `billing_change_in_progress` - billing_change_in_progress
+          x-spec-enum-id: 5a7acb024c9614a6
+        message:
+          type: string
+          description: One human-readable summary. Safe to display; never a stack
+            trace.
+        details:
+          nullable: true
+          description: Structured, code-specific payload. For 'validation_error' this
+            is a list of {field, code, message} items. For 'entitlement_required'
+            it carries {requiredEntitlement, upgradeOptions} and, when the denial
+            is a quantitative cap rather than a missing feature key, also {effectiveLimit,
+            scope} plus — where disclosure allows — currentUsage. requiredEntitlement
+            is the entitlement key for a feature gate or the limit id for a cap. upgradeOptions
+            lists sellable plan values cheapest first, derived from the published
+            catalog, restricted to the caller's account type (so a personal denial
+            never returns organization-only tiers) and to plans that actually lift
+            THIS denial — for a cap, one whose published limit exceeds effectiveLimit.
+            It may be empty; an empty list means only 'no self-serve upgrade to name
+            here' and must never be read as an implied tier. currentUsage and effectiveLimit
+            are JSON numbers, never strings; scope is 'personal' or 'organization'.
+            currentUsage is the quantity the cap was judged against, taken under the
+            same lock as the refusal, so currentUsage >= effectiveLimit is exactly
+            the condition the caller was denied under; it is not an independent inventory
+            count and may sit one below it. Usage fields are ABSENT (never 0) on a
+            feature-key denial, which has no quantity, and currentUsage is also absent
+            on an organization-scope denial shown to a non-Owner. For some 'permission_denied'
+            refusals it carries {reason}, so a client can tell them from an ordinary
+            role refusal without matching the message. It is 'owner_only' when only
+            the person who owns the Personal workspace (the payer) may move or import
+            the resource out of it, and 'device_claimed' when a claim names a device
+            somebody else already set up, and 'email_not_verified' when an invitation
+            send/receive action has no verified email in the access token (before
+            lookup, validation or idempotent replay). Any other 'permission_denied'
+            has no reason. Null when the error has no structured detail.
+        requestId:
+          type: string
+          nullable: true
+          description: Correlation id for the request, echoed for support/tracing.
+            Null until the correlation-id middleware (06/08) populates it or a client
+            supplies an X-Request-ID header.
+      required:
+      - code
+      - message
+    BillingGrantedPlan:
+      type: object
+      properties:
+        plan:
+          enum:
+          - pro
+          - enterprise
+          - enterprise_pro
+          type: string
+          description: |-
+            * `pro` - Home Pro
+            * `enterprise` - Enterprise Starter
+            * `enterprise_pro` - Enterprise Pro
+          x-spec-enum-id: 5d4e81bf2551e01e
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the given plan ends; null for no end date.
+      required:
+      - expiresAt
+      - plan
     BillingIdentity:
       type: object
       description: The stored billing identity and the tax treatment it resolves to.
@@ -9947,13 +11019,13 @@ components:
           - unverified
           - not_checked
           type: string
-          x-spec-enum-id: 6e52805c423afbf5
+          x-spec-enum-id: 8b04f563f1ed392d
           description: |-
-            `valid`: VIES confirmed it. `unverified`: VIES could not answer, so VAT is charged until it is saved again with VIES available. `not_checked`: outside the EU. `none`: no number.
+            `valid`: VIES confirmed it. `unverified`: VIES could not answer; `taxTreatment` charges VAT until it is saved again with VIES available, while card checkout may apply `cardTaxTreatment`. `not_checked`: outside the EU. `none`: no number.
 
             * `none` - No VAT number
             * `valid` - Valid (VIES confirmed)
-            * `unverified` - Unverified (VIES unavailable; VAT charged)
+            * `unverified` - Unverified (VIES unavailable; VAT charged except provisional card reverse charge)
             * `not_checked` - Not checked (outside the EU)
         taxTreatment:
           enum:
@@ -9964,6 +11036,19 @@ components:
           x-spec-enum-id: 629ac17e71c808bb
           description: |-
             Finance's rule applied to this identity. Prices exclude VAT; `cyprus` adds 19% VAT on top. `reverse_charge` (an EU business outside Cyprus with a valid VAT number) and `outside_eu` add no VAT.
+
+            * `cyprus` - cyprus
+            * `reverse_charge` - reverse_charge
+            * `outside_eu` - outside_eu
+        cardTaxTreatment:
+          enum:
+          - cyprus
+          - reverse_charge
+          - outside_eu
+          type: string
+          x-spec-enum-id: 629ac17e71c808bb
+          description: |-
+            The treatment a card checkout would apply right now, using the `taxTreatment` values. It is `reverse_charge` for a business in another EU country whose `unverified` VAT number has its country's format (the number is re-checked after purchase), unless a re-check already found that number invalid; otherwise it equals `taxTreatment`. Pay by invoice always uses `taxTreatment`.
 
             * `cyprus` - cyprus
             * `reverse_charge` - reverse_charge
@@ -9979,6 +11064,7 @@ components:
           format: date-time
           nullable: true
       required:
+      - cardTaxTreatment
       - city
       - companyName
       - country
@@ -10167,13 +11253,15 @@ components:
           - pro
           - enterprise
           - enterprise_pro
+          - health
           type: string
           description: |-
             * `free` - Free
             * `pro` - Home Pro
             * `enterprise` - Enterprise Starter
             * `enterprise_pro` - Enterprise Pro
-          x-spec-enum-id: eedc7853e8e2a4ff
+            * `health` - airbeld™ health
+          x-spec-enum-id: afbf1f50871b0bb9
         subscriptionStatus:
           enum:
           - trialing
@@ -10459,11 +11547,21 @@ components:
           $ref: '#/components/schemas/BillingSummaryWorkspace'
         lastConfirmed:
           $ref: '#/components/schemas/BillingLastConfirmed'
+        grantedPlan:
+          allOf:
+          - $ref: '#/components/schemas/BillingGrantedPlan'
+          nullable: true
+          description: 'A plan airbeld™ gave this workspace without a payment, active
+            now; null when there is none. When several apply, the highest plan, then
+            the latest end. Never airbeld™ health, which is arranged with airbeld™
+            sales. lastConfirmed is unaffected: it stays what the payment provider
+            last confirmed.'
         pending:
           type: array
           items:
             $ref: '#/components/schemas/PendingBillingOperation'
       required:
+      - grantedPlan
       - lastConfirmed
       - pending
       - workspace
@@ -10571,9 +11669,16 @@ components:
         value:
           type: integer
           nullable: true
+        title: {}
+        description: {}
+        sortOrder:
+          type: integer
       required:
+      - description
       - key
       - scope
+      - sortOrder
+      - title
       - value
     CatalogOffer:
       type: object
@@ -10678,8 +11783,9 @@ components:
           - pro
           - enterprise
           - enterprise_pro
+          - health
           type: string
-          x-spec-enum-id: eedc7853e8e2a4ff
+          x-spec-enum-id: afbf1f50871b0bb9
           description: |-
             Server-resolved plan this checkout was started for.
 
@@ -10687,6 +11793,7 @@ components:
             * `pro` - Home Pro
             * `enterprise` - Enterprise Starter
             * `enterprise_pro` - Enterprise Pro
+            * `health` - airbeld™ health
         interval:
           enum:
           - monthly
@@ -11380,6 +12487,26 @@ components:
       - installationId
       - platform
       - token
+    DailyReportPdfRequest:
+      type: object
+      description: |-
+        The body of a daily report PDF request.
+
+        A body whose ``snapshotId`` is absent or not a UUID, or whose ``workspaceId``
+        is not a positive integer, is answered 404 like an unknown id, never 400.
+      properties:
+        snapshotId:
+          type: string
+          format: uuid
+          description: The snapshot id from the daily email's link.
+        workspaceId:
+          type: integer
+          minimum: 1
+          nullable: true
+          description: 'One workspace''s PDF (a per-workspace link). Omitted or null:
+            every workspace of the email the caller is still in.'
+      required:
+      - snapshotId
     DashboardAccess:
       type: object
       properties:
@@ -12109,14 +13236,16 @@ components:
           - latest
           - hour
           - day
+          - raw
           type: string
-          x-spec-enum-id: 2daab62fb5c18056
+          x-spec-enum-id: 091817bbe9b8b809
           description: |-
-            The aggregation period applied to the series.
+            The aggregation period applied to the series. `raw` applies none: each sensor's `values` holds every reading as recorded, oldest first, with no null filler.
 
             * `latest` - latest
             * `hour` - hour
             * `day` - day
+            * `raw` - raw
         start:
           type: string
           format: date-time
@@ -12270,6 +13399,12 @@ components:
         ``destination_room_required`` blocker and by the commit with a 409 — never a 402,
         because the caller can fix it without buying anything.
       properties:
+        keepHistory:
+          type: boolean
+          default: true
+          description: Keep the device's current history start. False hides older
+            history from the move onwards; nothing is deleted. Plan history limits
+            still apply.
         sector:
           type: string
           format: uuid
@@ -12279,7 +13414,8 @@ components:
           type: string
           minLength: 1
           description: The fingerprint returned by the preview. A stale one is refused
-            with 409 `stale_preview` so nobody loses access without having been named.
+            with 409 `stale_preview` when the full access state changes, including
+            hidden internal access.
       required:
       - fingerprint
     DeviceTransferInvitation:
@@ -12365,6 +13501,12 @@ components:
         ``destination_room_required`` blocker and by the commit with a 409 — never a 402,
         because the caller can fix it without buying anything.
       properties:
+        keepHistory:
+          type: boolean
+          default: true
+          description: Keep the device's current history start. False hides older
+            history from the move onwards; nothing is deleted. Plan history limits
+            still apply.
         sector:
           type: string
           format: uuid
@@ -12749,13 +13891,15 @@ components:
           - pro
           - enterprise
           - enterprise_pro
+          - health
           type: string
           description: |-
             * `free` - Free
             * `pro` - Home Pro
             * `enterprise` - Enterprise Starter
             * `enterprise_pro` - Enterprise Pro
-          x-spec-enum-id: eedc7853e8e2a4ff
+            * `health` - airbeld™ health
+          x-spec-enum-id: afbf1f50871b0bb9
         version:
           $ref: '#/components/schemas/PlanVersionIdentity'
         entitlements:
@@ -12836,6 +13980,29 @@ components:
       - expiresAt
       - id
       - value
+    EmailSettings:
+      type: object
+      properties:
+        dailyReportEnabled:
+          type: boolean
+          description: Whether the daily air report email is switched on.
+        dailyReportSendTime:
+          type: string
+          format: time
+          description: Local time of day the daily air report is sent, in dailyReportTimeZone.
+            15-minute steps.
+        dailyReportTimeZone:
+          type: string
+          description: 'Time zone the send time is read in: UTC, or an IANA name with
+            a slash such as Europe/Athens.'
+        weatherAlertsEnabled:
+          type: boolean
+          description: Whether weather alerts (push and email) are switched on.
+      required:
+      - dailyReportEnabled
+      - dailyReportSendTime
+      - dailyReportTimeZone
+      - weatherAlertsEnabled
     ErrorResponse:
       type: object
       description: Serializer for error responses
@@ -12848,6 +14015,14 @@ components:
           description: Additional error details
       required:
       - error
+    EventCount:
+      type: object
+      properties:
+        count:
+          type: integer
+          minimum: 0
+      required:
+      - count
     EventCurrentRule:
       type: object
       description: The person's current rule with the event's rule id (NOT the trigger).
@@ -12929,6 +14104,109 @@ components:
       - family
       - id
       - status
+    EventMatchingFiltersRequest:
+      type: object
+      description: Schema surface; runtime uses the shared normalizer, not DRF coercion.
+      properties:
+        withinLocation:
+          type: string
+          format: uuid
+          nullable: true
+          description: Location's own events plus its CURRENT sectors' and devices'
+            events. Cannot mix with sector/location. Unknown/deleted place matches
+            nothing.
+        withinSector:
+          type: string
+          format: uuid
+          nullable: true
+          description: Sector's own events plus its CURRENT devices' events. If withinLocation
+            is given, the sector must currently belong to it, otherwise empty. Cannot
+            mix with sector/location. Unknown/deleted place matches nothing.
+        sector:
+          type: string
+          format: uuid
+          nullable: true
+          description: 'Legacy: sector-family rows only.'
+        location:
+          type: string
+          format: uuid
+          nullable: true
+          description: 'Legacy: location-family rows only.'
+        device:
+          type: string
+          nullable: true
+        isActive:
+          type: boolean
+          nullable: true
+          description: True/False/true/false and JSON booleans; unrecognized spellings
+            mean absent, as on the feed.
+        start:
+          type: string
+          format: date-time
+          nullable: true
+          description: Inclusive startDate bound, explicit timezone offset required.
+        end:
+          type: string
+          format: date-time
+          nullable: true
+          description: Exclusive startDate bound, explicit timezone offset required;
+            after start when both given.
+        eventType:
+          enum:
+          - percentage
+          - multi_thr
+          - above_threshold
+          - below_threshold
+          - smart
+          - ''
+          - null
+          type: string
+          description: |-
+            * `percentage` - percentage
+            * `multi_thr` - multi_thr
+            * `above_threshold` - above_threshold
+            * `below_threshold` - below_threshold
+            * `smart` - smart
+          x-spec-enum-id: 334922816c151104
+          nullable: true
+        sensor:
+          type: array
+          items:
+            enum:
+            - temperature
+            - humidity
+            - ambient_light
+            - atm_pressure
+            - noise_level_db
+            - voc
+            - nox
+            - co
+            - co2
+            - flam_gases
+            - pm1
+            - pm10
+            - pm4
+            - pm2p5
+            - dew_point
+            type: string
+            description: |-
+              * `temperature` - temperature
+              * `humidity` - humidity
+              * `ambient_light` - ambient_light
+              * `atm_pressure` - atm_pressure
+              * `noise_level_db` - noise_level_db
+              * `voc` - voc
+              * `nox` - nox
+              * `co` - co
+              * `co2` - co2
+              * `flam_gases` - flam_gases
+              * `pm1` - pm1
+              * `pm10` - pm10
+              * `pm4` - pm4
+              * `pm2p5` - pm2p5
+              * `dew_point` - dew_point
+            x-spec-enum-id: 738aafbcb31a27e7
+          nullable: true
     EventPercentageTrigger:
       type: object
       description: 'A percentage event: the percentage recorded at trigger.'
@@ -13591,6 +14869,12 @@ components:
           format: email
           readOnly: true
           nullable: true
+          description: The email of the inviter; null when deleted or redacted for
+            this viewer.
+        invitedByName:
+          type: string
+          nullable: true
+          readOnly: true
         expiresAt:
           type: string
           format: date-time
@@ -13770,6 +15054,17 @@ components:
           nullable: true
           description: Invoice number once verified; null while processing or on the
             Sales path.
+        vatConfirmation:
+          enum:
+          - pending
+          - null
+          type: string
+          x-spec-enum-id: a44c3bdf393fcdd6
+          nullable: true
+          description: |-
+            Pending while waiting for the EU VAT service; null otherwise.
+
+            * `pending` - pending
         status:
           enum:
           - open
@@ -13835,6 +15130,7 @@ components:
       - postalCode
       - status
       - street
+      - vatConfirmation
       - vatNumber
     InvoiceRequestCreateRequest:
       type: object
@@ -14000,19 +15296,26 @@ components:
           - not_acceptable
           - unsupported_media_type
           - conflict
+          - email_already_verified
+          - verification_not_available
+          - plan_change_needs_two_steps
+          - quote_unavailable
           - unpaid_invoice_blocks_reactivation
           - stale_preview
           - stale_profile_version
           - device_name_ambiguous
+          - device_release_organization
+          - device_release_owner_only
           - window_too_large
           - sensor_not_available
           - rich_conditions_disabled
+          - expired
           - throttled
           - entitlement_required
           - upstream
           - server_error
           type: string
-          x-spec-enum-id: 1089158cef28dc9a
+          x-spec-enum-id: 2376cb5cb1471a10
           description: |-
             Stable machine-readable error code. Clients branch on this. Reserved values are fixed across the v2 contract.
 
@@ -14026,13 +15329,20 @@ components:
             * `not_acceptable` - not_acceptable
             * `unsupported_media_type` - unsupported_media_type
             * `conflict` - conflict
+            * `email_already_verified` - email_already_verified
+            * `verification_not_available` - verification_not_available
+            * `plan_change_needs_two_steps` - plan_change_needs_two_steps
+            * `quote_unavailable` - quote_unavailable
             * `unpaid_invoice_blocks_reactivation` - unpaid_invoice_blocks_reactivation
             * `stale_preview` - stale_preview
             * `stale_profile_version` - stale_profile_version
             * `device_name_ambiguous` - device_name_ambiguous
+            * `device_release_organization` - device_release_organization
+            * `device_release_owner_only` - device_release_owner_only
             * `window_too_large` - window_too_large
             * `sensor_not_available` - sensor_not_available
             * `rich_conditions_disabled` - rich_conditions_disabled
+            * `expired` - expired
             * `throttled` - throttled
             * `entitlement_required` - entitlement_required
             * `upstream` - upstream
@@ -17293,6 +18603,14 @@ components:
       - expiresIn
       - refreshToken
       - tokenType
+    MatchingEventDismissal:
+      type: object
+      properties:
+        dismissed:
+          type: integer
+          minimum: 0
+      required:
+      - dismissed
     MeEntitlements:
       type: object
       description: |-
@@ -17309,8 +18627,9 @@ components:
           - pro
           - enterprise
           - enterprise_pro
+          - health
           type: string
-          x-spec-enum-id: eedc7853e8e2a4ff
+          x-spec-enum-id: afbf1f50871b0bb9
           description: |-
             The caller's effective subscription plan (e.g. 'free', 'pro', 'enterprise').
 
@@ -17318,6 +18637,7 @@ components:
             * `pro` - Home Pro
             * `enterprise` - Enterprise Starter
             * `enterprise_pro` - Enterprise Pro
+            * `health` - airbeld™ health
         entitlements:
           type: array
           items:
@@ -17504,7 +18824,12 @@ components:
           format: email
           readOnly: true
           nullable: true
-          description: The email of the Owner who sent the invitation.
+          description: The email of the inviter; null when deleted or redacted for
+            this viewer.
+        invitedByName:
+          type: string
+          nullable: true
+          readOnly: true
         expiresAt:
           type: string
           format: date-time
@@ -18025,13 +19350,15 @@ components:
           - pro
           - enterprise
           - enterprise_pro
+          - health
           type: string
           description: |-
             * `free` - Free
             * `pro` - Home Pro
             * `enterprise` - Enterprise Starter
             * `enterprise_pro` - Enterprise Pro
-          x-spec-enum-id: eedc7853e8e2a4ff
+            * `health` - airbeld™ health
+          x-spec-enum-id: afbf1f50871b0bb9
         version:
           $ref: '#/components/schemas/PlanVersionIdentity'
         entitlements:
@@ -18059,6 +19386,51 @@ components:
       - plan
       - uuid
       - version
+    OrganizationBillingEmail:
+      type: object
+      properties:
+        billingEmail:
+          type: string
+          format: email
+          nullable: true
+        zohoStatus:
+          enum:
+          - confirmed
+          - not_confirmed
+          - no_billing_account
+          type: string
+          description: |-
+            * `confirmed` - confirmed
+            * `not_confirmed` - not_confirmed
+            * `no_billing_account` - no_billing_account
+          x-spec-enum-id: e71f1f0173af04fd
+        zohoReason:
+          enum:
+          - busy
+          - unknown
+          - rejected
+          - null
+          type: string
+          description: |-
+            * `busy` - busy
+            * `unknown` - unknown
+            * `rejected` - rejected
+          x-spec-enum-id: 7239a02c2d6e1149
+          nullable: true
+      required:
+      - billingEmail
+      - zohoReason
+      - zohoStatus
+    OrganizationBillingEmailRequestRequest:
+      type: object
+      properties:
+        billingEmail:
+          type: string
+          format: email
+          minLength: 1
+          maxLength: 254
+      required:
+      - billingEmail
     OrganizationCreateRequest:
       type: object
       properties:
@@ -18114,14 +19486,25 @@ components:
         name:
           type: string
           description: The organization's display name.
+        uuid:
+          type: string
+          format: uuid
+          description: The organization's public workspace identity.
+        entitlements:
+          type: array
+          items:
+            type: string
+          description: Sorted workspace entitlement keys, including the enforcement
+            kill-switch union.
         plan:
           enum:
           - free
           - pro
           - enterprise
           - enterprise_pro
+          - health
           type: string
-          x-spec-enum-id: eedc7853e8e2a4ff
+          x-spec-enum-id: afbf1f50871b0bb9
           description: |-
             The organization's currently-resolved plan (e.g. 'enterprise').
 
@@ -18129,9 +19512,12 @@ components:
             * `pro` - Home Pro
             * `enterprise` - Enterprise Starter
             * `enterprise_pro` - Enterprise Pro
+            * `health` - airbeld™ health
       required:
+      - entitlements
       - name
       - plan
+      - uuid
     OrganizationInvitation:
       type: object
       properties:
@@ -18203,6 +19589,17 @@ components:
           format: date-time
           readOnly: true
           nullable: true
+        invitedByEmail:
+          type: string
+          format: email
+          readOnly: true
+          nullable: true
+          description: The email of the inviter; null when deleted or redacted for
+            this viewer.
+        invitedByName:
+          type: string
+          nullable: true
+          readOnly: true
         acceptedAt:
           type: string
           format: date-time
@@ -19650,6 +21047,60 @@ components:
           type: string
           format: date-time
           readOnly: true
+    OrganizationPlanChangeQuote:
+      type: object
+      properties:
+        timing:
+          enum:
+          - now
+          - term_end
+          type: string
+          description: |-
+            * `now` - now
+            * `term_end` - term_end
+          x-spec-enum-id: 561f1ed8b4d504c4
+        effectiveAt:
+          type: string
+          format: date-time
+        amountDueNow:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          nullable: true
+        chargeTotal:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          nullable: true
+        creditTotal:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          nullable: true
+        accountCreditUsed:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          nullable: true
+        currency:
+          type: string
+        nextPrice:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        nextBillingDate:
+          type: string
+          format: date
+      required:
+      - accountCreditUsed
+      - amountDueNow
+      - chargeTotal
+      - creditTotal
+      - currency
+      - effectiveAt
+      - nextBillingDate
+      - nextPrice
+      - timing
     OrganizationPlanChangeRequestRequest:
       type: object
       properties:
@@ -19683,7 +21134,11 @@ components:
           type: string
           description: '* `pending_verification` - pending_verification'
           x-spec-enum-id: 8d1209a0b4ee985a
+        operationUuid:
+          type: string
+          format: uuid
       required:
+      - operationUuid
       - status
     OrganizationSeatAvailability:
       type: object
@@ -20354,6 +21809,24 @@ components:
             the caller can access may be named, changing it requires Editor access
             on the destination, and it can never cross an organization boundary (use
             the device claim/release organization endpoints).
+    PatchedEmailSettingsUpdateRequest:
+      type: object
+      properties:
+        dailyReportEnabled:
+          type: boolean
+        dailyReportSendTime:
+          type: string
+          format: time
+          description: Local time of day the daily air report is sent, in dailyReportTimeZone.
+            15-minute steps.
+        dailyReportTimeZone:
+          type: string
+          minLength: 1
+          description: 'Time zone the send time is read in: UTC, or an IANA name with
+            a slash such as Europe/Athens.'
+          maxLength: 64
+        weatherAlertsEnabled:
+          type: boolean
     PatchedGrantUpdateRequest:
       type: object
       description: |-
@@ -21776,6 +23249,21 @@ components:
           type: string
           minLength: 1
           maxLength: 255
+    PatchedProfileUpdateRequest:
+      type: object
+      properties:
+        fullName:
+          type: string
+          nullable: true
+          maxLength: 100
+        phone:
+          type: string
+          nullable: true
+          maxLength: 32
+        organization:
+          type: string
+          nullable: true
+          maxLength: 100
     PatchedSectorWriteRequest:
       type: object
       description: |-
@@ -21978,12 +23466,17 @@ components:
         verificationDeadline:
           type: string
           format: date-time
+        effectiveAt:
+          type: string
+          format: date-time
+          nullable: true
         targetPlan:
           enum:
           - free
           - pro
           - enterprise
           - enterprise_pro
+          - health
           - null
           type: string
           description: |-
@@ -21991,7 +23484,8 @@ components:
             * `pro` - Home Pro
             * `enterprise` - Enterprise Starter
             * `enterprise_pro` - Enterprise Pro
-          x-spec-enum-id: eedc7853e8e2a4ff
+            * `health` - airbeld™ health
+          x-spec-enum-id: afbf1f50871b0bb9
           nullable: true
         targetInterval:
           enum:
@@ -22008,6 +23502,7 @@ components:
           type: boolean
           nullable: true
       required:
+      - effectiveAt
       - issuedAt
       - state
       - targetCancelAtPeriodEnd
@@ -22090,6 +23585,12 @@ components:
     PersonalLocationImportCommitRequest:
       type: object
       properties:
+        keepHistory:
+          type: boolean
+          default: true
+          description: Keep every device's current history start. False hides older
+            history from the import onwards; nothing is deleted. Plan history limits
+            still apply.
         fingerprint:
           type: string
           minLength: 64
@@ -23540,6 +25041,34 @@ components:
       - workDeviceConfigured
       - workDeviceId
       - workDeviceName
+    Profile:
+      type: object
+      properties:
+        email:
+          type: string
+        emailVerified:
+          type: boolean
+        fullName:
+          type: string
+          nullable: true
+        phone:
+          type: string
+          nullable: true
+        organization:
+          type: string
+          nullable: true
+        canResetPassword:
+          type: boolean
+        canResendVerification:
+          type: boolean
+      required:
+      - canResendVerification
+      - canResetPassword
+      - email
+      - emailVerified
+      - fullName
+      - organization
+      - phone
     PublicCatalog:
       type: object
       properties:
@@ -23923,8 +25452,8 @@ components:
       - score
     ScoresBatchRequestRequest:
       type: object
-      description: Optional capped uid list; omission means every device owned by
-        the caller.
+      description: Optional capped uid list; omission means every device the caller
+        can read.
       properties:
         uids:
           type: array
@@ -23934,7 +25463,10 @@ components:
             maxLength: 255
           description: Device uids to fetch (at most 50 unique and 200 raw entries).
             Duplicates are removed while preserving order. An explicit empty array
-            returns zero results; omit the field to fetch all owned devices.
+            returns zero results. Omit the field to fetch every device the caller
+            can read (personal, organization-owned, and shared or role-granted); that
+            call answers 400 when the caller can read more than 200 devices; send
+            explicit uid lists then.
           maxItems: 200
     SeatAvailability:
       type: object
@@ -24072,9 +25604,13 @@ components:
           type: string
           format: email
           nullable: true
+        invitedByName:
+          type: string
+          nullable: true
       required:
       - id
       - invitedBy
+      - invitedByName
       - name
       - role
       - status
@@ -25423,19 +26959,26 @@ components:
           - not_acceptable
           - unsupported_media_type
           - conflict
+          - email_already_verified
+          - verification_not_available
+          - plan_change_needs_two_steps
+          - quote_unavailable
           - unpaid_invoice_blocks_reactivation
           - stale_preview
           - stale_profile_version
           - device_name_ambiguous
+          - device_release_organization
+          - device_release_owner_only
           - window_too_large
           - sensor_not_available
           - rich_conditions_disabled
+          - expired
           - throttled
           - entitlement_required
           - upstream
           - server_error
           type: string
-          x-spec-enum-id: 1089158cef28dc9a
+          x-spec-enum-id: 2376cb5cb1471a10
           description: |-
             Stable machine-readable error code. Clients branch on this. Reserved values are fixed across the v2 contract.
 
@@ -25449,13 +26992,20 @@ components:
             * `not_acceptable` - not_acceptable
             * `unsupported_media_type` - unsupported_media_type
             * `conflict` - conflict
+            * `email_already_verified` - email_already_verified
+            * `verification_not_available` - verification_not_available
+            * `plan_change_needs_two_steps` - plan_change_needs_two_steps
+            * `quote_unavailable` - quote_unavailable
             * `unpaid_invoice_blocks_reactivation` - unpaid_invoice_blocks_reactivation
             * `stale_preview` - stale_preview
             * `stale_profile_version` - stale_profile_version
             * `device_name_ambiguous` - device_name_ambiguous
+            * `device_release_organization` - device_release_organization
+            * `device_release_owner_only` - device_release_owner_only
             * `window_too_large` - window_too_large
             * `sensor_not_available` - sensor_not_available
             * `rich_conditions_disabled` - rich_conditions_disabled
+            * `expired` - expired
             * `throttled` - throttled
             * `entitlement_required` - entitlement_required
             * `upstream` - upstream
@@ -26778,19 +28328,26 @@ components:
           - not_acceptable
           - unsupported_media_type
           - conflict
+          - email_already_verified
+          - verification_not_available
+          - plan_change_needs_two_steps
+          - quote_unavailable
           - unpaid_invoice_blocks_reactivation
           - stale_preview
           - stale_profile_version
           - device_name_ambiguous
+          - device_release_organization
+          - device_release_owner_only
           - window_too_large
           - sensor_not_available
           - rich_conditions_disabled
+          - expired
           - throttled
           - entitlement_required
           - upstream
           - server_error
           type: string
-          x-spec-enum-id: 1089158cef28dc9a
+          x-spec-enum-id: 2376cb5cb1471a10
           description: |-
             Stable machine-readable error code. Clients branch on this. Reserved values are fixed across the v2 contract.
 
@@ -26804,13 +28361,20 @@ components:
             * `not_acceptable` - not_acceptable
             * `unsupported_media_type` - unsupported_media_type
             * `conflict` - conflict
+            * `email_already_verified` - email_already_verified
+            * `verification_not_available` - verification_not_available
+            * `plan_change_needs_two_steps` - plan_change_needs_two_steps
+            * `quote_unavailable` - quote_unavailable
             * `unpaid_invoice_blocks_reactivation` - unpaid_invoice_blocks_reactivation
             * `stale_preview` - stale_preview
             * `stale_profile_version` - stale_profile_version
             * `device_name_ambiguous` - device_name_ambiguous
+            * `device_release_organization` - device_release_organization
+            * `device_release_owner_only` - device_release_owner_only
             * `window_too_large` - window_too_large
             * `sensor_not_available` - sensor_not_available
             * `rich_conditions_disabled` - rich_conditions_disabled
+            * `expired` - expired
             * `throttled` - throttled
             * `entitlement_required` - entitlement_required
             * `upstream` - upstream
@@ -26844,8 +28408,10 @@ components:
             role refusal without matching the message. It is 'owner_only' when only
             the person who owns the Personal workspace (the payer) may move or import
             the resource out of it, and 'device_claimed' when a claim names a device
-            somebody else already set up. Any other 'permission_denied' has no reason.
-            Null when the error has no structured detail.
+            somebody else already set up, and 'email_not_verified' when an invitation
+            send/receive action has no verified email in the access token (before
+            lookup, validation or idempotent replay). Any other 'permission_denied'
+            has no reason. Null when the error has no structured detail.
         requestId:
           type: string
           nullable: true
@@ -26871,19 +28437,26 @@ components:
           - not_acceptable
           - unsupported_media_type
           - conflict
+          - email_already_verified
+          - verification_not_available
+          - plan_change_needs_two_steps
+          - quote_unavailable
           - unpaid_invoice_blocks_reactivation
           - stale_preview
           - stale_profile_version
           - device_name_ambiguous
+          - device_release_organization
+          - device_release_owner_only
           - window_too_large
           - sensor_not_available
           - rich_conditions_disabled
+          - expired
           - throttled
           - entitlement_required
           - upstream
           - server_error
           type: string
-          x-spec-enum-id: 1089158cef28dc9a
+          x-spec-enum-id: 2376cb5cb1471a10
           description: |-
             Stable machine-readable error code. Clients branch on this. Reserved values are fixed across the v2 contract.
 
@@ -26897,13 +28470,20 @@ components:
             * `not_acceptable` - not_acceptable
             * `unsupported_media_type` - unsupported_media_type
             * `conflict` - conflict
+            * `email_already_verified` - email_already_verified
+            * `verification_not_available` - verification_not_available
+            * `plan_change_needs_two_steps` - plan_change_needs_two_steps
+            * `quote_unavailable` - quote_unavailable
             * `unpaid_invoice_blocks_reactivation` - unpaid_invoice_blocks_reactivation
             * `stale_preview` - stale_preview
             * `stale_profile_version` - stale_profile_version
             * `device_name_ambiguous` - device_name_ambiguous
+            * `device_release_organization` - device_release_organization
+            * `device_release_owner_only` - device_release_owner_only
             * `window_too_large` - window_too_large
             * `sensor_not_available` - sensor_not_available
             * `rich_conditions_disabled` - rich_conditions_disabled
+            * `expired` - expired
             * `throttled` - throttled
             * `entitlement_required` - entitlement_required
             * `upstream` - upstream
@@ -28329,6 +29909,112 @@ components:
       - endDate
       - sectorUuid
       - startDate
+    VoiceDeviceState:
+      type: object
+      properties:
+        uid:
+          type: string
+          nullable: true
+          description: The device uid; for `forbidden`, the requested uid or null.
+        legacyId:
+          type: integer
+          nullable: true
+          description: The device's legacy integration id (null outside the cohort);
+            for `forbidden`, the requested legacy id or null.
+        status:
+          enum:
+          - ok
+          - forbidden
+          type: string
+          description: |-
+            * `ok` - ok
+            * `forbidden` - forbidden
+          x-spec-enum-id: 2f3a06005354333c
+        type:
+          type: string
+          nullable: true
+          description: Device type name.
+        connectivity:
+          enum:
+          - online
+          - offline
+          - null
+          type: string
+          description: |-
+            * `online` - online
+            * `offline` - offline
+          x-spec-enum-id: 5d3cded810996c9c
+          nullable: true
+        stale:
+          type: boolean
+          nullable: true
+        measuredAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Latest reading within the last 24 hours, or null for none.
+        readings:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          description: Latest value per sensor; empty when `measuredAt` is null.
+        iaqScore:
+          type: number
+          format: double
+          nullable: true
+        everReported:
+          type: boolean
+          nullable: true
+          description: 'True when `measuredAt` is set. Otherwise from a last-seen
+            answer already cached for the current tenancy (no telemetry query): true,
+            false for never reported, or null when nothing is cached.'
+      required:
+      - connectivity
+      - everReported
+      - iaqScore
+      - legacyId
+      - measuredAt
+      - readings
+      - stale
+      - status
+      - type
+      - uid
+    VoiceDeviceStatesInputRequest:
+      type: object
+      properties:
+        uids:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 255
+          description: Device uids (at most 200 entries; duplicates are removed while
+            preserving order).
+          maxItems: 200
+        legacyIds:
+          type: array
+          items:
+            type: integer
+            maximum: 9223372036854775807
+            minimum: 1
+            format: int64
+          description: Legacy integration ids (at most 200 entries; duplicates are
+            removed while preserving order). Only a cohort device's own legacy id
+            resolves.
+          maxItems: 200
+    VoiceDeviceStatesResponse:
+      type: object
+      properties:
+        asOf:
+          type: string
+          format: date-time
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/VoiceDeviceState'
+      required:
+      - asOf
+      - results
     WorkingHoursRequest:
       type: object
       properties:

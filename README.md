@@ -67,16 +67,25 @@ raises an exception rather than returning an incomplete list. Wire camelCase
 fields become snake_case attributes. Models live in `airbeld._generated`; callers
 normally consume the facade's typed results instead of constructing wire models.
 
-### Voice assistant linking
+### Voice assistant methods
 
 airbeld™'s Alexa and Google Home integrations use these methods to link a
-person's account. Other applications do not need them.
+person's account and to report device states. Other applications do not need
+them.
 
 | Method (both clients) | Returns / behavior |
 |---|---|
+| `voice_device_states(*, uids=(), legacy_ids=())` | Generated `VoiceDeviceStatesResponse` (`as_of`, `results` of `VoiceDeviceState`) from one request; results in server order (unique uids, then unique legacy ids), each `ok` or `forbidden`; 1–50 unique ids in total, otherwise `ValueError` before any request |
 | `link_google()` | Generated `IntegrationLink` |
 | `alexa_grant(grant_code, region)` | Generated `IntegrationLink`; region `NA`, `EU`, `FE`; indeterminate exchanges are not retried |
 | `unlink()` | Disconnects the caller's Google link; no Alexa lifecycle or user unlink route exists in this contract |
+
+Unlike the batch methods, `voice_device_states` refuses empty input instead of
+returning an empty result: the route has no meaningful empty answer. Duplicates
+are removed in first-occurrence order before the 50-id total is counted, and
+both `uids` and `legacyIds` are always sent as lists. The call is bounded by the
+client's `deadline`; when the server's own read budget runs out it answers 503,
+raised as `UpstreamError` and not retried.
 
 ## Transport and errors
 

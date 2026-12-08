@@ -1,11 +1,10 @@
 # airbeld™ v2 contract
 
 The unmodified OpenAPI snapshot is `contracts/v2-current.yaml`. `contracts/pin.json`
-pins backend tag `v0.13.0` (SHA `eb997d9c30f8a054a64c064dff81cfac05f8ce25`), SHA256
-`90c2f69ea14320274677cd690172ef5ad0a24edc02d4653038da7bcb1a08b1b1`. The tag's v2
-archive is byte-identical to the one the models were generated from (backend SHA
-`263974a730b331ca4943c48199b6fb07dcd17bbb`). No live backend fetch is part of
-generation or CI.
+pins backend tag `v0.15.0` (SHA `1cde4e9c6dedac355b43b864ea9db2aa8893f398`), SHA256
+`ea8ca973c3a7f366d36b46f634d6da8219c1126a463a40de891bdc8e9d7f4764`: the snapshot is
+the tag's `contracts/openapi/archive/v2-current.yaml`, byte for byte, and the models
+are generated from it. No live backend fetch is part of generation or CI.
 
 `scripts/generate_models.py` selects the facade schemas plus their transitive
 references and runs locked `datamodel-code-generator==0.35.0` for Pydantic v2,
@@ -44,6 +43,7 @@ All routes append to an origin's `/api/v2/`; every call uses a bearer token.
 | link_google | POST `integrations/google/link/`, empty object |
 | alexa_grant | POST `integrations/alexa/grant/`, `{grantCode, region}` |
 | unlink | POST `integrations/google/unlink/`, empty object, 204 |
+| voice_device_states | POST `integrations/voice/device-states/`, `{uids: [...], legacyIds: [...]}` (both always lists), 1–50 unique in total, one request |
 
 Design B defines no Alexa lifecycle ingress. `unlink()` is Google-only because
 that is the only user unlink operation in the pinned schema. Do not invent an

@@ -32,6 +32,8 @@ SCHEMAS = (
     "ScoresBatchRequestRequest",
     "AlexaGrantInputRequest",
     "IntegrationLink",
+    "VoiceDeviceStatesInputRequest",
+    "VoiceDeviceStatesResponse",
 )
 
 
