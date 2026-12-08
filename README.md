@@ -2,15 +2,14 @@
 
 Sync and async bearer-token clients for the v2 API. Requires Python 3.10+.
 
-## 1.0 candidate and compatibility
+## Releases and compatibility
 
-1.0.0 is a final-version wheel intended for a GitHub **pre-release**, not a PyPI
-upload yet. After merge the orchestrator attaches the wheel and SHA256SUMS using
-the existing candidate pipeline. Consumers install that exact artifact with its
-hash; the coordinated release uploads the same wheel later. Candidate URL and
-hash are pending the post-merge build.
+Releases are published on PyPI (`pip install airbeld-api-sdk`). Every release tag
+also gets a GitHub pre-release carrying the built wheel, the sdist and a
+`SHA256SUMS` file, so a consumer that vendors the wheel can pin it by hash; the PyPI
+upload of the same files is approved separately and can follow later.
 
-The entire 1.0 package is **v2-only**. Users of the old login helper,
+The 1.x line is **v2-only**. Users of the old login helper,
 integer-addressed readings, historical/all-readings methods and hand-written v1
 models must stay on the published 0.x line. Token acquisition and refresh belong
 to the caller (for example Home Assistant's OAuth flow). Do not log tokens.
